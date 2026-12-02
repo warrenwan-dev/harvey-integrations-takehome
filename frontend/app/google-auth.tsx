@@ -15,7 +15,7 @@ type MeResponse = {
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   access_denied: "Google sign-in was cancelled.",
-  auth_failed: "Google sign-in failed. Check the callback URL in Google Cloud.",
+  auth_failed: "Google sign-in failed. Try again.",
   not_configured: "Google OAuth is not configured on the server.",
 };
 

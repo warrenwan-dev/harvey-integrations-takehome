@@ -172,31 +172,30 @@ def google_login():
         )
 
     origin = public_origin()
-    redirect_uri = f"{origin}/api/auth/google/callback"
     session["oauth_origin"] = origin
-    session["oauth_redirect_uri"] = redirect_uri
-    return oauth.google.authorize_redirect(redirect_uri)
+    return oauth.google.authorize_redirect(f"{origin}/api/auth/google/callback")
+
+
+def _clear_oauth_session() -> None:
+    session.pop("oauth_origin", None)
 
 
 @app.get("/api/auth/google/callback")
 def google_callback():
     origin = session.get("oauth_origin") or _fallback_origin()
-    redirect_uri = session.get("oauth_redirect_uri")
     if request.args.get("error"):
-        session.pop("oauth_origin", None)
-        session.pop("oauth_redirect_uri", None)
+        _clear_oauth_session()
         return redirect(frontend_home(origin, "access_denied"))
     if not google_configured():
         return redirect(frontend_home(origin, "not_configured"))
     try:
-        token = oauth.google.authorize_access_token(redirect_uri=redirect_uri)
+        token = oauth.google.authorize_access_token()
     except Exception:
-        session.pop("oauth_origin", None)
-        session.pop("oauth_redirect_uri", None)
+        app.logger.exception("Google OAuth token exchange failed origin=%s", origin)
+        _clear_oauth_session()
         return redirect(frontend_home(origin, "auth_failed"))
 
-    session.pop("oauth_origin", None)
-    session.pop("oauth_redirect_uri", None)
+    _clear_oauth_session()
 
     userinfo = token.get("userinfo") or {}
     picture = userinfo.get("picture")
@@ -222,6 +221,7 @@ def google_callback():
             )
             user_payload = user.to_public_dict()
         except Exception:
+            app.logger.exception("Failed to persist Google user origin=%s", origin)
             db.session.rollback()
             return redirect(frontend_home(origin, "auth_failed"))
 
@@ -247,6 +247,10 @@ async def index():
 
 @app.get("/<path:asset_path>")
 async def frontend_asset(asset_path: str):
+    # Never serve the Next.js 404 page for API routes; that looks like the
+    # frontend is missing a page when Flask simply does not have the endpoint.
+    if asset_path == "api" or asset_path.startswith("api/"):
+        return jsonify(error="not_found"), 404
     asset = _frontend_file(asset_path)
     if asset is not None:
         return send_from_directory(asset.parent, asset.name)
