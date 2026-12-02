@@ -7,6 +7,8 @@ export type AuthUser = {
 export type MeResponse = {
   user: AuthUser | null;
   googleConfigured: boolean;
+  driveConnected: boolean;
+  pickerConfigured: boolean;
 };
 
 export async function fetchMe(signal?: AbortSignal): Promise<MeResponse> {

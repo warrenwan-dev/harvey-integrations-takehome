@@ -6,6 +6,7 @@ from flask import Blueprint
 
 from handlers import auth as auth_handlers
 from handlers import documents as document_handlers
+from handlers import drive as drive_handlers
 from handlers import frontend as frontend_handlers
 from handlers import health as health_handlers
 
@@ -60,6 +61,21 @@ def document_content(document_id: int):
 @bp.delete("/api/documents/<int:document_id>")
 def delete_document(document_id: int):
     return document_handlers.delete_document(document_id)
+
+
+@bp.get("/api/drive/picker")
+def drive_picker():
+    return drive_handlers.picker_config()
+
+
+@bp.get("/api/drive/imports")
+def list_drive_imports():
+    return drive_handlers.list_imports()
+
+
+@bp.post("/api/drive/imports")
+def create_drive_imports():
+    return drive_handlers.create_imports()
 
 
 @bp.get("/")

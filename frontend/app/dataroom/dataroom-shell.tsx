@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 
 import { fetchMe, signOutRequest, type AuthUser } from "../auth";
 import {
+  DriveImportButton,
+  DriveImportList,
+  useDriveImports,
+} from "./drive-imports";
+import {
   createDirectory,
   deleteDocument,
   downloadDocument,
@@ -180,7 +185,13 @@ function CreateFolderDialog({
   );
 }
 
-function DocumentBrowser() {
+function DocumentBrowser({
+  driveConnected,
+  pickerConfigured,
+}: {
+  driveConnected: boolean;
+  pickerConfigured: boolean;
+}) {
   const [crumbs, setCrumbs] = useState<Crumb[]>([
     { id: null, name: "All files" },
   ]);
@@ -222,6 +233,14 @@ function DocumentBrowser() {
     setDocuments(payload.documents);
   }
 
+  const drive = useDriveImports(parentId, () => {
+    void refresh().catch((caught: unknown) => {
+      setError(
+        caught instanceof Error ? caught.message : "Could not load documents.",
+      );
+    });
+  });
+
   async function onCreateFolder(name: string) {
     setBusy(true);
     setError(null);
@@ -251,11 +270,14 @@ function DocumentBrowser() {
     }
   }
 
-  async function onOpen(item: DocumentRecord) {
-    if (item.kind === "directory") {
-      setCrumbs((current) => [...current, { id: item.id, name: item.name }]);
+  function onOpenDirectory(item: DocumentRecord) {
+    if (item.kind !== "directory") {
       return;
     }
+    setCrumbs((current) => [...current, { id: item.id, name: item.name }]);
+  }
+
+  async function onDownload(item: DocumentRecord) {
     setBusy(true);
     setError(null);
     try {
@@ -295,7 +317,8 @@ function DocumentBrowser() {
             Documents
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Files you upload stay on this server and are visible only to you.
+            Files you upload or import from Google Drive stay on this server
+            and are visible only to you.
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -307,6 +330,15 @@ function DocumentBrowser() {
           >
             Create folder
           </button>
+          <DriveImportButton
+            driveConnected={driveConnected}
+            pickerConfigured={pickerConfigured}
+            pickerBusy={drive.pickerBusy}
+            disabled={busy}
+            onImport={() => {
+              void drive.openPicker();
+            }}
+          />
           <label className="inline-flex h-9 cursor-pointer items-center rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
             Upload file
             <input
@@ -353,6 +385,18 @@ function DocumentBrowser() {
         })}
       </nav>
 
+      {driveConnected && !pickerConfigured ? (
+        <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
+          Set GOOGLE_API_KEY and GOOGLE_APP_ID to import from Google Drive.
+        </p>
+      ) : null}
+      {drive.error ? (
+        <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">
+          {drive.error}
+        </p>
+      ) : null}
+      <DriveImportList imports={drive.imports} />
+
       {error ? (
         <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">
           {error}
@@ -375,30 +419,59 @@ function DocumentBrowser() {
                 key={item.id}
                 className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 dark:border-zinc-800"
               >
-                <button
-                  type="button"
-                  onClick={() => void onOpen(item)}
-                  disabled={busy}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-xs font-medium uppercase text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                {item.kind === "directory" ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDirectory(item)}
+                    disabled={busy}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
                   >
-                    {item.kind === "directory" ? "Dir" : "File"}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
-                      {item.name}
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-xs font-medium uppercase text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                    >
+                      Dir
                     </span>
-                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
-                      {item.kind === "directory"
-                        ? "Folder"
-                        : formatBytes(item.size_bytes) || "File"}
-                      {item.updated_at ? ` · ${formatWhen(item.updated_at)}` : ""}
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                        {item.name}
+                      </span>
+                      <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                        Folder
+                        {item.updated_at ? ` · ${formatWhen(item.updated_at)}` : ""}
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-xs font-medium uppercase text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                    >
+                      File
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                        {item.name}
+                      </span>
+                      <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                        {formatBytes(item.size_bytes) || "File"}
+                        {item.updated_at ? ` · ${formatWhen(item.updated_at)}` : ""}
+                      </span>
+                    </span>
+                  </div>
+                )}
+                {item.kind === "file" ? (
+                  <button
+                    type="button"
+                    onClick={() => void onDownload(item)}
+                    disabled={busy}
+                    className="inline-flex h-8 items-center rounded-full px-3 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <span className="sr-only">Download {item.name}</span>
+                    <span aria-hidden="true">Download</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => void onDelete(item)}
@@ -430,6 +503,8 @@ function DocumentBrowser() {
 export function DataroomShell() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [pickerConfigured, setPickerConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -442,6 +517,8 @@ export function DataroomShell() {
           return;
         }
         setUser(payload.user);
+        setDriveConnected(payload.driveConnected);
+        setPickerConfigured(payload.pickerConfigured);
       })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === "AbortError") {
@@ -477,15 +554,6 @@ export function DataroomShell() {
             className="flex min-w-0 items-center gap-3"
             aria-label={`Signed in as ${user.name || user.email || "user"}`}
           >
-            <button
-              type="button"
-              onClick={() => {
-                void signOut();
-              }}
-              className="inline-flex h-9 items-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
-            >
-              Sign out
-            </button>
             <div className="min-w-0 text-right">
               <p className="truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
                 {user.name || user.email || "Signed in"}
@@ -497,6 +565,15 @@ export function DataroomShell() {
               ) : null}
             </div>
             <UserAvatar user={user} />
+            <button
+              type="button"
+              onClick={() => {
+                void signOut();
+              }}
+              className="inline-flex h-9 items-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
+            >
+              Sign out
+            </button>
           </div>
         ) : (
           <div className="h-9 w-36" aria-hidden="true" />
@@ -506,7 +583,12 @@ export function DataroomShell() {
         <p className="px-6 py-3 text-sm text-red-600 dark:text-red-400">{error}</p>
       ) : null}
       {loading ? <span className="sr-only">Loading account</span> : null}
-      {user ? <DocumentBrowser /> : null}
+      {user ? (
+        <DocumentBrowser
+          driveConnected={driveConnected}
+          pickerConfigured={pickerConfigured}
+        />
+      ) : null}
     </div>
   );
 }

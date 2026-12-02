@@ -6,10 +6,19 @@ from urllib.parse import urlparse
 
 from flask import current_app, jsonify, redirect, request, session
 
-from config import APP_ORIGIN, FLY_APP_NAME, allowed_origins, google_configured
+from config import (
+    APP_ORIGIN,
+    DRIVE_READONLY_SCOPE,
+    FLY_APP_NAME,
+    allowed_origins,
+    drive_picker_configured,
+    google_configured,
+)
+from crypto import encrypt_secret
 from db import database_enabled, db
 from extensions import oauth
 from models import User
+from models.oauth_connections import PROVIDER_GOOGLE, OAuthConnection
 
 
 def _fallback_origin() -> str:
@@ -42,8 +51,32 @@ def _clear_oauth_session() -> None:
     session.pop("oauth_origin", None)
 
 
+def _drive_connected(user) -> bool:
+    if not database_enabled() or not isinstance(user, dict):
+        return False
+    user_id = user.get("id")
+    if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
+        return False
+    try:
+        connection = OAuthConnection.for_user(
+            user_id=user_id,
+            provider=PROVIDER_GOOGLE,
+        )
+    except Exception:
+        current_app.logger.exception("Failed to load Google Drive connection")
+        db.session.rollback()
+        return False
+    return connection is not None and connection.grants_drive()
+
+
 def me():
-    return jsonify(user=session.get("user"), googleConfigured=google_configured())
+    user = session.get("user")
+    return jsonify(
+        user=user,
+        googleConfigured=google_configured(),
+        driveConnected=_drive_connected(user),
+        pickerConfigured=drive_picker_configured(),
+    )
 
 
 def google_login():
@@ -58,7 +91,44 @@ def google_login():
 
     origin = public_origin()
     session["oauth_origin"] = origin
-    return oauth.google.authorize_redirect(f"{origin}/api/auth/google/callback")
+    # prompt=consent makes Google issue a refresh token for the Drive grant.
+    return oauth.google.authorize_redirect(
+        f"{origin}/api/auth/google/callback",
+        access_type="offline",
+        prompt="consent",
+        include_granted_scopes="true",
+    )
+
+
+def _granted_scopes(token: dict) -> str:
+    scope = token.get("scope") or ""
+    if isinstance(scope, (list, tuple)):
+        return " ".join(str(item) for item in scope if item)
+    if isinstance(scope, str):
+        return scope
+    return ""
+
+
+def _store_drive_connection(user_id: int, token: dict) -> None:
+    scopes = _granted_scopes(token)
+    if DRIVE_READONLY_SCOPE not in scopes.split():
+        current_app.logger.info(
+            "Google sign-in did not grant Drive access user_id=%s", user_id
+        )
+        return
+    refresh_token = token.get("refresh_token")
+    if not isinstance(refresh_token, str) or not refresh_token:
+        current_app.logger.warning(
+            "Google Drive grant did not include a refresh token user_id=%s",
+            user_id,
+        )
+        return
+    OAuthConnection.upsert(
+        user_id=user_id,
+        provider=PROVIDER_GOOGLE,
+        encrypted_refresh_token=encrypt_secret(refresh_token),
+        scopes=scopes,
+    )
 
 
 def google_callback():
@@ -102,6 +172,7 @@ def google_callback():
                 picture=picture,
             )
             user_payload = user.to_public_dict()
+            _store_drive_connection(user.id, token)
         except Exception:
             current_app.logger.exception(
                 "Failed to persist Google user origin=%s", origin

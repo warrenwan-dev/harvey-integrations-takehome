@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import DateTime, String, Text, select
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db import db
 
@@ -32,6 +32,18 @@ class User(db.Model):
         DateTime(timezone=True),
         default=_utcnow,
         nullable=False,
+    )
+    oauth_connections: Mapped[list["OAuthConnection"]] = relationship(
+        "OAuthConnection",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    drive_imports: Mapped[list["DriveImport"]] = relationship(
+        "DriveImport",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     def to_public_dict(self) -> dict[str, str | int | None]:

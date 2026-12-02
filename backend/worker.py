@@ -1,11 +1,15 @@
 """RQ worker process for the default queue.
 
+Google Drive imports are jobs.drive_imports.import_drive_item on this queue.
+
 Run locally with Redis from Compose:
 
     docker compose up -d redis
     python worker.py
 
-On Fly this file is the `worker` process. REDIS_URL is the Upstash Redis secret.
+On Fly, entrypoint.sh starts this beside Flask when START_WORKER=1.
+Both processes share UPLOAD_DIR on the uploads volume. REDIS_URL is the
+Upstash Redis secret.
 """
 
 from __future__ import annotations

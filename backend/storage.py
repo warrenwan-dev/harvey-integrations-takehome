@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Optional
 
 from config import UPLOAD_DIR
 
@@ -17,6 +17,10 @@ _STORAGE_KEY = re.compile(r"^[0-9a-f]{32}$")
 
 class UnsafeStoragePath(Exception):
     """The storage key would resolve outside that user's upload directory."""
+
+
+class FileTooLarge(Exception):
+    """The write exceeded the caller's byte cap. Any partial file is removed."""
 
 
 def stored_file_path(created_by: int, storage_key: str) -> Path:
@@ -35,17 +39,31 @@ def stored_file_path(created_by: int, storage_key: str) -> Path:
     return path
 
 
-def write_file(created_by: int, storage_key: str, stream: BinaryIO) -> int:
+def write_file(
+    created_by: int,
+    storage_key: str,
+    stream: BinaryIO,
+    max_bytes: Optional[int] = None,
+) -> int:
     path = stored_file_path(created_by, storage_key)
     path.parent.mkdir(parents=True, exist_ok=True)
     size = 0
-    with path.open("wb") as handle:
-        while True:
-            chunk = stream.read(1024 * 1024)
-            if not chunk:
-                break
-            handle.write(chunk)
-            size += len(chunk)
+    try:
+        with path.open("wb") as handle:
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if max_bytes is not None and size > max_bytes:
+                    raise FileTooLarge()
+                handle.write(chunk)
+    except BaseException:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
     return size
 
 

@@ -16,6 +16,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from config import (
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
+    GOOGLE_OAUTH_SCOPES,
     SECRET_KEY,
     allowed_origins,
     google_configured,
@@ -60,7 +61,7 @@ def create_app() -> Flask:
             client_id=GOOGLE_CLIENT_ID,
             client_secret=GOOGLE_CLIENT_SECRET,
             server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-            client_kwargs={"scope": "openid email profile"},
+            client_kwargs={"scope": GOOGLE_OAUTH_SCOPES},
         )
 
     app.register_blueprint(bp)

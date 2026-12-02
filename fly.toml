@@ -10,29 +10,29 @@ primary_region = 'sjc'
 
 [env]
   APP_ORIGIN = 'https://harvey-integrations-takehome.fly.dev'
+  # Same path the worker writes and the API serves. The volume below is that disk.
+  UPLOAD_DIR = '/data/uploads'
+  # Start python /app/worker.py beside Flask. One machine, one filesystem.
+  START_WORKER = '1'
   # DATABASE_URL is a secret set by `fly mpg attach` (Managed Postgres).
   # REDIS_URL is a secret from `fly redis create` (Upstash Redis).
-
-[processes]
-  app = 'sh /app/entrypoint.sh'
-  worker = 'python /app/worker.py'
 
 [http_service]
   internal_port = 8000
   force_https = true
   auto_stop_machines = 'stop'
   auto_start_machines = true
-  min_machines_running = 0
-  processes = ['app']
+  # Keep the machine up so the worker can keep pulling files while nobody is browsing.
+  min_machines_running = 1
+
+# Create once before the first deploy that mounts it:
+#   fly volumes create uploads --region sjc --size 1 -a harvey-integrations-takehome
+# One volume attaches to one machine. Do not scale this app past that volume.
+[[mounts]]
+  source = 'uploads'
+  destination = '/data'
 
 [[vm]]
   memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
-  processes = ['app']
-
-[[vm]]
-  memory = '512mb'
-  cpu_kind = 'shared'
-  cpus = 1
-  processes = ['worker']
