@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+"use client";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
+import { useEffect, useState } from "react";
 
 type HealthResponse = {
   status: string;
@@ -13,7 +13,7 @@ export function BackendStatus() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch(`${API_URL}/api/health`, { signal: controller.signal })
+    fetch("/api/health", { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) {
           throw new Error(`Request failed (${response.status})`);
@@ -27,7 +27,7 @@ export function BackendStatus() {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
-        setText(`Flask API is unreachable at ${API_URL}`);
+        setText("Flask API is unreachable");
       });
 
     return () => controller.abort();

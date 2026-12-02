@@ -1,14 +1,23 @@
 # harvey-integrations-takehome
 
-Full-stack starter with two frontends talking to one Python API.
+Full-stack starter with a Next.js app and a Python API.
 
 | Path | Stack | URL |
 | --- | --- | --- |
-| `frontend/next` | Next.js (App Router) | http://localhost:3000 |
-| `frontend/react-router` | React Router v7 | http://localhost:5173 |
+| `frontend` | Next.js (App Router) | http://localhost:3000 |
 | `backend` | Flask with asyncio views | http://127.0.0.1:8000 |
 
-Each homepage calls `GET /api/health` and shows the result.
+The homepage calls `GET /api/health` and shows the result. In local development, the Next.js server proxies `/api` to Flask. In Docker, Flask serves the built frontend and the API on one origin.
+
+## Docker
+
+Build and start the combined app:
+
+```bash
+docker compose up --build
+```
+
+Open http://127.0.0.1:8000. Stop it with `docker compose down`.
 
 ## Backend
 
@@ -27,23 +36,13 @@ Async routes need the `flask[async]` extra, which is included in `requirements.t
 ## Next.js
 
 ```bash
-cd frontend/next
+cd frontend
 npm install
 npm run dev
 ```
 
-Override the API origin with `NEXT_PUBLIC_API_URL` (default `http://127.0.0.1:8000`).
-
-## React Router
-
-```bash
-cd frontend/react-router
-npm install
-npm run dev
-```
-
-Override the API origin with `VITE_API_URL` (default `http://127.0.0.1:8000`). The dev server uses port `5173`.
+The dev server proxies `/api` to Flask. Override that target with `API_PROXY_URL`.
 
 ## Install note
 
-`@babel/core@7.29.17` depends on a few `@babel/*` releases that are not on npm. Both frontend `package.json` files override those packages to the newest published 7.x versions so `npm install` can finish.
+`@babel/core@7.29.17` depends on a few `@babel/*` releases that are not on npm. `frontend/package.json` overrides those packages to the newest published 7.x versions so `npm install` can finish.

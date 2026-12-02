@@ -1,0 +1,10 @@
+.git
+**/.venv
+**/node_modules
+**/.next
+**/out
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
+**/.react-router
+**/*.tsbuildinfo
