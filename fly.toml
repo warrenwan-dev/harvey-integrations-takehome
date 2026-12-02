@@ -10,6 +10,7 @@ primary_region = 'sjc'
 
 [env]
   APP_ORIGIN = 'https://harvey-integrations-takehome.fly.dev'
+  # DATABASE_URL is a secret set by `fly mpg attach` (Managed Postgres).
 
 [http_service]
   internal_port = 8000

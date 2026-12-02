@@ -131,6 +131,22 @@ fly secrets set \
   SECRET_KEY=...
 ```
 
+`DATABASE_URL` is not set by hand in production. See **Fly.io**.
+
+## Fly.io
+
+Production app: [https://harvey-integrations-takehome.fly.dev](https://harvey-integrations-takehome.fly.dev)
+
+Postgres is [Fly Managed Postgres](https://fly.io/mpg) on the Developer plan (`harvey-integrations-takehome-db` in `sjc`). Attach writes a `DATABASE_URL` secret onto the app. The backend rewrites `postgres://` / `postgresql://` to `postgresql+psycopg://` for SQLAlchemy and runs `alembic upgrade head` on boot.
+
+```bash
+fly mpg create --plan Dev-256 --name harvey-integrations-takehome-db --region sjc --org personal
+fly mpg attach <cluster-id> -a harvey-integrations-takehome
+fly deploy
+```
+
+`fly mpg list -o personal` shows the cluster. `fly mpg connect <cluster-id>` opens `psql`.
+
 ## Install note
 
 `@babel/core@7.29.17` depends on a few `@babel/*` releases that are not on npm. `frontend/package.json` overrides those packages to the newest published 7.x versions so `npm install` can finish.
