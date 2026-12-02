@@ -34,12 +34,22 @@ async def asset(asset_path: str):
     # frontend is missing a page when Flask simply does not have the endpoint.
     if asset_path == "api" or asset_path.startswith("api/"):
         return jsonify(error="not_found"), 404
-    file = _frontend_file(asset_path)
-    if file is not None:
-        return send_from_directory(file.parent, file.name)
-    nested_index = _frontend_file(f"{asset_path}/index.html")
-    if nested_index is not None:
-        return send_from_directory(nested_index.parent, nested_index.name)
+
+    # Next static export without trailingSlash emits /dataroom.html (not
+    # /dataroom/index.html). Strip a trailing slash so /dataroom/ still maps.
+    normalized = asset_path.rstrip("/")
+    candidates = (
+        normalized,
+        f"{normalized}.html",
+        f"{normalized}/index.html",
+    )
+    for relative in candidates:
+        if not relative:
+            continue
+        file = _frontend_file(relative)
+        if file is not None:
+            return send_from_directory(file.parent, file.name)
+
     not_found = _frontend_file("404.html")
     if not_found is not None:
         return send_from_directory(not_found.parent, not_found.name), 404
