@@ -977,14 +977,14 @@ function DocumentBrowser({
             {documents.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 dark:border-zinc-800"
+                className="flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
               >
                 {item.kind === "directory" ? (
                   <button
                     type="button"
                     onClick={() => onOpenDirectory(item)}
                     disabled={busy}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <DocumentTypeIcon item={item} />
                     <span className="min-w-0">
@@ -998,7 +998,12 @@ function DocumentBrowser({
                     </span>
                   </button>
                 ) : (
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void onDownload(item)}
+                    disabled={busy}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                  >
                     <DocumentTypeIcon item={item} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -1009,7 +1014,7 @@ function DocumentBrowser({
                         {item.updated_at ? ` · ${formatWhen(item.updated_at)}` : ""}
                       </span>
                     </span>
-                  </div>
+                  </button>
                 )}
                 {item.kind === "file" ? (
                   <button
