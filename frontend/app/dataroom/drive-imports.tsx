@@ -48,6 +48,7 @@ function importsFinished(
 export function useDriveImports(
   parentId: number | null,
   onDocumentsChanged: () => void,
+  enabled = true,
 ) {
   const [imports, setImports] = useState<DriveImportRecord[]>([]);
   const [pollError, setPollError] = useState<string | null>(null);
@@ -87,6 +88,10 @@ export function useDriveImports(
       }
     }
 
+    if (!enabled) {
+      return;
+    }
+
     void poll();
     const timer = window.setInterval(() => {
       void poll();
@@ -95,28 +100,30 @@ export function useDriveImports(
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [parentId]);
+  }, [enabled, parentId]);
 
-  async function openPicker() {
+  async function openPicker(): Promise<"imported" | "cancelled" | "error"> {
     setPickerBusy(true);
     setActionError(null);
     try {
       const config = await fetchPickerConfig();
       const selected = await openDrivePicker(config);
       if (!selected || selected.length === 0) {
-        return;
+        return "cancelled";
       }
       const created = await createDriveImports(selected, parentId);
       ticket.current += 1;
       const merged = mergeImports(created, importsRef.current);
       importsRef.current = merged;
       setImports(merged);
+      return "imported";
     } catch (caught: unknown) {
       setActionError(
         caught instanceof Error
           ? caught.message
           : "Could not import from Google Drive.",
       );
+      return "error";
     } finally {
       setPickerBusy(false);
     }
@@ -173,43 +180,198 @@ export function DriveImportButton({
   );
 }
 
-export function DriveImportList({ imports }: { imports: DriveImportRecord[] }) {
+function pendingCount(imports: DriveImportRecord[]): number {
+  return imports.filter(
+    (item) => item.status === "queued" || item.status === "importing",
+  ).length;
+}
+
+function failedCount(imports: DriveImportRecord[]): number {
+  return imports.filter((item) => item.status === "failed").length;
+}
+
+function importSummary(imports: DriveImportRecord[]): string {
+  const pending = pendingCount(imports);
   if (imports.length === 0) {
-    return null;
+    return "Files you import from Google Drive show up here.";
   }
+  if (pending === 1) {
+    return "1 import in progress.";
+  }
+  if (pending > 1) {
+    return `${pending} imports in progress.`;
+  }
+  return "Recent imports.";
+}
+
+function BellIcon() {
   return (
-    <section className="mt-4" aria-live="polite">
-      <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-        Google Drive imports
-      </h2>
-      <ul className="mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        {imports.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-start justify-between gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 dark:border-zinc-800"
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    >
+      <path
+        d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M10 20a2 2 0 0 0 4 0" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function DriveImportNotifications({
+  imports,
+  error,
+  openSignal,
+}: {
+  imports: DriveImportRecord[];
+  error: string | null;
+  openSignal: number;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const seenSignal = useRef(openSignal);
+  const pending = pendingCount(imports);
+  const failed = failedCount(imports);
+  const badge = pending > 0 ? pending : failed;
+  const buttonLabel =
+    pending > 0
+      ? `Google Drive imports, ${pending} in progress`
+      : failed > 0
+        ? `Google Drive imports, ${failed} failed`
+        : error
+          ? "Google Drive imports, could not refresh"
+          : "Google Drive imports";
+
+  useEffect(() => {
+    if (openSignal === seenSignal.current) {
+      return;
+    }
+    seenSignal.current = openSignal;
+    setOpen(true);
+  }, [openSignal]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={buttonLabel}
+        onClick={() => setOpen(true)}
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-solid border-black/[.08] text-zinc-700 transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:text-zinc-200 dark:hover:bg-[#1a1a1a]"
+      >
+        <BellIcon />
+        {badge > 0 ? (
+          <span
+            className={`absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white ${
+              pending > 0 ? "bg-zinc-950 dark:bg-zinc-50 dark:text-zinc-950" : "bg-red-600"
+            }`}
           >
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
-                {item.name}
-              </span>
-              {item.error ? (
-                <span className="mt-0.5 block text-xs text-red-600 dark:text-red-400">
-                  {item.error}
-                </span>
-              ) : null}
-            </span>
-            <span
-              className={`shrink-0 text-xs font-medium ${
-                item.status === "failed"
-                  ? "text-red-600 dark:text-red-400"
-                  : "text-zinc-500 dark:text-zinc-400"
-              }`}
+            {badge > 9 ? "9+" : badge}
+          </span>
+        ) : error ? (
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-600" />
+        ) : null}
+      </button>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="drive-imports-title"
+        onClose={() => setOpen(false)}
+        onClick={(event) => {
+          if (event.target === dialogRef.current) {
+            setOpen(false);
+          }
+        }}
+        className="m-auto h-fit max-h-[min(32rem,calc(100%-2rem))] w-[min(32rem,calc(100%-2rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
+          <div>
+            <h2
+              id="drive-imports-title"
+              className="text-base font-semibold tracking-tight"
             >
-              {STATUS_LABEL[item.status] ?? item.status}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+              Google Drive imports
+            </h2>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+              {importSummary(imports)}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setOpen(false)}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+          >
+            ×
+          </button>
+        </div>
+        <div className="max-h-80 overflow-y-auto">
+          {error ? (
+            <p className="px-6 py-3 text-sm text-red-600 dark:text-red-400" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {imports.length === 0 ? (
+            <p className="px-6 py-8 text-sm text-zinc-500 dark:text-zinc-400">
+              No imports yet.
+            </p>
+          ) : (
+            <ul aria-live="polite">
+              {imports.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 border-b border-zinc-100 px-6 py-3 last:border-b-0 dark:border-zinc-800"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                      {item.name}
+                    </span>
+                    {item.error ? (
+                      <span className="mt-0.5 block text-xs text-red-600 dark:text-red-400">
+                        {item.error}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span
+                    className={`shrink-0 text-xs font-medium ${
+                      item.status === "failed"
+                        ? "text-red-600 dark:text-red-400"
+                        : item.status === "completed"
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    {STATUS_LABEL[item.status] ?? item.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </dialog>
+    </>
   );
 }

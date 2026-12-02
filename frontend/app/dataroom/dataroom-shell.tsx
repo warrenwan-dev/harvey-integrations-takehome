@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { fetchMe, signOutRequest, type AuthUser } from "../auth";
 import {
   DriveImportButton,
-  DriveImportList,
+  DriveImportNotifications,
   useDriveImports,
 } from "./drive-imports";
 import {
@@ -188,9 +188,17 @@ function CreateFolderDialog({
 function DocumentBrowser({
   driveConnected,
   pickerConfigured,
+  drive,
+  onParentIdChange,
+  registerRefresh,
+  onDriveImportActivity,
 }: {
   driveConnected: boolean;
   pickerConfigured: boolean;
+  drive: ReturnType<typeof useDriveImports>;
+  onParentIdChange: (parentId: number | null) => void;
+  registerRefresh: (refresh: () => void) => void;
+  onDriveImportActivity: () => void;
 }) {
   const [crumbs, setCrumbs] = useState<Crumb[]>([
     { id: null, name: "All files" },
@@ -228,18 +236,24 @@ function DocumentBrowser({
     return () => controller.abort();
   }, [parentId]);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const payload = await listDocuments(parentId);
     setDocuments(payload.documents);
-  }
+  }, [parentId]);
 
-  const drive = useDriveImports(parentId, () => {
-    void refresh().catch((caught: unknown) => {
-      setError(
-        caught instanceof Error ? caught.message : "Could not load documents.",
-      );
+  useEffect(() => {
+    onParentIdChange(parentId);
+  }, [onParentIdChange, parentId]);
+
+  useEffect(() => {
+    registerRefresh(() => {
+      void refresh().catch((caught: unknown) => {
+        setError(
+          caught instanceof Error ? caught.message : "Could not load documents.",
+        );
+      });
     });
-  });
+  }, [refresh, registerRefresh]);
 
   async function onCreateFolder(name: string) {
     setBusy(true);
@@ -336,7 +350,11 @@ function DocumentBrowser({
             pickerBusy={drive.pickerBusy}
             disabled={busy}
             onImport={() => {
-              void drive.openPicker();
+              void drive.openPicker().then((result) => {
+                if (result !== "cancelled") {
+                  onDriveImportActivity();
+                }
+              });
             }}
           />
           <label className="inline-flex h-9 cursor-pointer items-center rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
@@ -390,12 +408,6 @@ function DocumentBrowser({
           Set GOOGLE_API_KEY and GOOGLE_APP_ID to import from Google Drive.
         </p>
       ) : null}
-      {drive.error ? (
-        <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">
-          {drive.error}
-        </p>
-      ) : null}
-      <DriveImportList imports={drive.imports} />
 
       {error ? (
         <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">
@@ -507,6 +519,19 @@ export function DataroomShell() {
   const [pickerConfigured, setPickerConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [parentId, setParentId] = useState<number | null>(null);
+  const [importNotice, setImportNotice] = useState(0);
+  const refreshDocumentsRef = useRef<() => void>(() => {});
+  const registerRefresh = useCallback((refresh: () => void) => {
+    refreshDocumentsRef.current = refresh;
+  }, []);
+  const drive = useDriveImports(
+    parentId,
+    () => {
+      refreshDocumentsRef.current();
+    },
+    user !== null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -545,7 +570,7 @@ export function DataroomShell() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
-      <header className="flex h-16 items-center justify-between border-b border-zinc-200 bg-white px-6 dark:border-zinc-800 dark:bg-zinc-900">
+      <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-zinc-200 bg-white px-6 py-3 dark:border-zinc-800 dark:bg-zinc-900">
         <p className="text-sm font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
           Virtual Data Room
         </p>
@@ -554,6 +579,11 @@ export function DataroomShell() {
             className="flex min-w-0 items-center gap-3"
             aria-label={`Signed in as ${user.name || user.email || "user"}`}
           >
+            <DriveImportNotifications
+              imports={drive.imports}
+              error={drive.error}
+              openSignal={importNotice}
+            />
             <div className="min-w-0 text-right">
               <p className="truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
                 {user.name || user.email || "Signed in"}
@@ -587,6 +617,12 @@ export function DataroomShell() {
         <DocumentBrowser
           driveConnected={driveConnected}
           pickerConfigured={pickerConfigured}
+          drive={drive}
+          onParentIdChange={setParentId}
+          registerRefresh={registerRefresh}
+          onDriveImportActivity={() => {
+            setImportNotice((current) => current + 1);
+          }}
         />
       ) : null}
     </div>
