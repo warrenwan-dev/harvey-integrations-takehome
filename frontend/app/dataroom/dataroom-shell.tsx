@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { fetchMe, signOutRequest, type AuthUser } from "../auth";
@@ -185,6 +185,290 @@ function CreateFolderDialog({
   );
 }
 
+type FailedUpload = {
+  file: File;
+  message: string;
+};
+
+function sameFile(left: File, right: File): boolean {
+  return (
+    left.name === right.name &&
+    left.size === right.size &&
+    left.lastModified === right.lastModified
+  );
+}
+
+function filesFromDataTransfer(dataTransfer: DataTransfer): File[] {
+  const items = Array.from(dataTransfer.items ?? []);
+  if (items.length === 0) {
+    return Array.from(dataTransfer.files);
+  }
+  const files: File[] = [];
+  for (const item of items) {
+    if (item.kind !== "file") {
+      continue;
+    }
+    const withEntry = item as DataTransferItem & {
+      webkitGetAsEntry?: () => { isDirectory: boolean } | null;
+    };
+    const entry = withEntry.webkitGetAsEntry?.() ?? null;
+    if (entry?.isDirectory) {
+      continue;
+    }
+    const file = item.getAsFile();
+    if (file) {
+      files.push(file);
+    }
+  }
+  return files;
+}
+
+function UploadFilesDialog({
+  open,
+  busy,
+  onClose,
+  onUpload,
+}: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onUpload: (files: File[]) => Promise<FailedUpload[]>;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const browseRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (open && !dialog.open) {
+      setFiles([]);
+      setErrors([]);
+      setDragging(false);
+      dragDepth.current = 0;
+      dialog.showModal();
+      browseRef.current?.focus();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  function addFiles(incoming: File[]) {
+    if (incoming.length === 0) {
+      setErrors(["Add files to upload. Folders cannot be dropped here."]);
+      return;
+    }
+    setErrors([]);
+    setFiles((current) => {
+      const next = [...current];
+      for (const file of incoming) {
+        if (!next.some((item) => sameFile(item, file))) {
+          next.push(file);
+        }
+      }
+      return next;
+    });
+  }
+
+  function openFilePicker() {
+    if (!busy) {
+      fileInputRef.current?.click();
+    }
+  }
+
+  function onDragEnter(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragging(true);
+  }
+
+  function onDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+
+  function onDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    dragDepth.current -= 1;
+    if (dragDepth.current <= 0) {
+      dragDepth.current = 0;
+      setDragging(false);
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (busy) {
+      return;
+    }
+    addFiles(filesFromDataTransfer(event.dataTransfer));
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (files.length === 0) {
+      setErrors(["Add at least one file."]);
+      return;
+    }
+    setErrors([]);
+    const failed = await onUpload(files);
+    if (failed.length > 0) {
+      setFiles(failed.map((item) => item.file));
+      setErrors(failed.map((item) => `${item.file.name}: ${item.message}`));
+    }
+  }
+
+  const uploadLabel =
+    files.length === 1 ? "Upload 1 file" : `Upload ${files.length} files`;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="upload-files-title"
+      onCancel={(event) => {
+        if (busy) {
+          event.preventDefault();
+        }
+      }}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialogRef.current && !busy) {
+          onClose();
+        }
+      }}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => event.preventDefault()}
+      className="m-auto h-fit w-[min(32rem,calc(100%-2rem))] rounded-2xl border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+    >
+      <form onSubmit={(event) => void onSubmit(event)} className="p-6">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          disabled={busy}
+          className="sr-only"
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => {
+            const selected = Array.from(event.target.files ?? []);
+            event.target.value = "";
+            addFiles(selected);
+          }}
+        />
+        <h2 id="upload-files-title" className="text-base font-semibold tracking-tight">
+          Upload files
+        </h2>
+        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          Drag and drop one or more files, or pick them from your computer.
+        </p>
+        <div
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+          onClick={(event) => {
+            if (busy) {
+              return;
+            }
+            const target = event.target;
+            if (target instanceof Element && target.closest("button")) {
+              return;
+            }
+            openFilePicker();
+          }}
+          className={`mt-4 rounded-xl border border-dashed px-4 py-8 text-center transition-colors ${
+            dragging
+              ? "border-zinc-950 bg-zinc-50 dark:border-zinc-50 dark:bg-zinc-800"
+              : "border-zinc-300 dark:border-zinc-700"
+          } ${busy ? "opacity-60" : "cursor-pointer"}`}
+        >
+          <p className="text-sm font-medium">
+            {dragging ? "Drop to add files" : "Drag and drop files here"}
+          </p>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            You can drop several files at once.
+          </p>
+          <button
+            ref={browseRef}
+            type="button"
+            onClick={openFilePicker}
+            disabled={busy}
+            className="mt-4 inline-flex h-9 items-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
+          >
+            Pick from local disk
+          </button>
+        </div>
+        {files.length > 0 ? (
+          <ul
+            aria-label="Files to upload"
+            className="mt-4 max-h-48 space-y-1 overflow-y-auto"
+          >
+            {files.map((file, index) => (
+              <li
+                key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
+                className="flex items-center gap-3 rounded-lg px-2 py-1.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{file.name}</span>
+                  <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    {formatBytes(file.size) || "File"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                  }}
+                  disabled={busy}
+                  className="inline-flex h-8 items-center rounded-full px-3 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  <span className="sr-only">Remove {file.name}</span>
+                  <span aria-hidden="true">Remove</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {errors.length > 0 ? (
+          <ul className="mt-3 space-y-1" role="alert">
+            {errors.map((message, index) => (
+              <li key={`${message}-${index}`} className="text-sm text-red-600 dark:text-red-400">
+                {message}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            className="inline-flex h-9 items-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy || files.length === 0}
+            className="inline-flex h-9 items-center rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+          >
+            {busy ? "Uploading…" : files.length === 0 ? "Upload" : uploadLabel}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 function DocumentBrowser({
   driveConnected,
   pickerConfigured,
@@ -200,6 +484,7 @@ function DocumentBrowser({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [folderOpen, setFolderOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const parentId = crumbs[crumbs.length - 1]?.id ?? null;
 
   useEffect(() => {
@@ -257,14 +542,33 @@ function DocumentBrowser({
     }
   }
 
-  async function onUpload(file: File) {
+  async function onUpload(files: File[]): Promise<FailedUpload[]> {
     setBusy(true);
     setError(null);
+    const failed: FailedUpload[] = [];
     try {
-      await uploadDocument(file, parentId);
-      await refresh();
-    } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Could not upload the file.");
+      for (const file of files) {
+        try {
+          await uploadDocument(file, parentId);
+        } catch (caught: unknown) {
+          failed.push({
+            file,
+            message:
+              caught instanceof Error ? caught.message : "Could not upload the file.",
+          });
+        }
+      }
+      try {
+        await refresh();
+      } catch (caught: unknown) {
+        setError(
+          caught instanceof Error ? caught.message : "Could not load documents.",
+        );
+      }
+      if (failed.length === 0) {
+        setUploadOpen(false);
+      }
+      return failed;
     } finally {
       setBusy(false);
     }
@@ -339,21 +643,14 @@ function DocumentBrowser({
               void drive.openPicker();
             }}
           />
-          <label className="inline-flex h-9 cursor-pointer items-center rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setUploadOpen(true)}
+            className="inline-flex h-9 items-center rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+          >
             Upload file
-            <input
-              type="file"
-              className="sr-only"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) {
-                  void onUpload(file);
-                }
-              }}
-            />
-          </label>
+          </button>
         </div>
       </div>
 
@@ -495,6 +792,16 @@ function DocumentBrowser({
           }
         }}
         onCreate={onCreateFolder}
+      />
+      <UploadFilesDialog
+        open={uploadOpen}
+        busy={busy}
+        onClose={() => {
+          if (!busy) {
+            setUploadOpen(false);
+          }
+        }}
+        onUpload={onUpload}
       />
     </main>
   );
