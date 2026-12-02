@@ -7,6 +7,10 @@ app = 'harvey-integrations-takehome'
 primary_region = 'sjc'
 
 [build]
+
+[env]
+  APP_ORIGIN = 'https://harvey-integrations-takehome.fly.dev'
+
 [http_service]
   internal_port = 8000
   force_https = true

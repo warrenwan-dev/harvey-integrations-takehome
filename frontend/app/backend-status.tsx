@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 type HealthResponse = {
   status: string;
   service: string;
+  database?: string;
 };
 
 export function BackendStatus() {
@@ -21,7 +22,8 @@ export function BackendStatus() {
         return (await response.json()) as HealthResponse;
       })
       .then((health) => {
-        setText(`${health.service} is ${health.status}`);
+        const database = health.database ? ` · db ${health.database}` : "";
+        setText(`${health.service} is ${health.status}${database}`);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {

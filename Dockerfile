@@ -19,9 +19,9 @@ ENV FRONTEND_DIR=/app/frontend_dist
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY backend/app.py .
+COPY backend/ .
 COPY --from=frontend /src/out ./frontend_dist
 
 EXPOSE 8000
 
-CMD ["flask", "--app", "app", "run", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "/app/entrypoint.sh"]
