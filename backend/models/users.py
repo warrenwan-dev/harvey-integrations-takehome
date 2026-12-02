@@ -1,4 +1,4 @@
-"""Application models."""
+"""users table."""
 
 from __future__ import annotations
 

@@ -1,0 +1,50 @@
+---
+description: Backend layering — models, routes, handlers, and a lean app.py
+globs: backend/**/*.py
+alwaysApply: false
+---
+
+# Backend architecture
+
+Keep Flask split into four layers. Do not put new tables, routes, or DB calls in `backend/app.py`.
+
+## `backend/app.py`
+
+Server setup only: env, Flask app, config, CORS, OAuth client, DB init, blueprint registration, static frontend serving. No API route handlers.
+
+## Models — one table per file
+
+Each SQLAlchemy table lives in `backend/models/<table>.py`. Import models from `backend/models/`.
+
+```python
+# ✅ backend/models/users.py
+class User(db.Model):
+    __tablename__ = "users"
+
+# ❌ backend/models.py with every table in one module
+```
+
+## Routes — HTTP definitions only
+
+All API endpoints live in `backend/routes.py`. Routes bind URL, method, and status codes, then call a handler. No request parsing beyond what Flask injects, no database or model access.
+
+```python
+# ✅ backend/routes.py
+@bp.get("/api/auth/me")
+def auth_me():
+    return auth_handlers.me()
+
+# ❌ query User or db.session inside a route
+```
+
+## Handlers — parse input, talk to models, return responses
+
+Each route has a function in `backend/handlers/`. Handlers parse payloads and session state, call models/DB, and return Flask responses (`jsonify`, `redirect`, tuples).
+
+```python
+# ✅ backend/handlers/auth.py
+def me():
+    return jsonify(user=session.get("user"), googleConfigured=google_configured())
+
+# ❌ database calls in routes.py or app.py
+```
