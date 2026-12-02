@@ -47,6 +47,95 @@ function UserAvatar({ user }: { user: AuthUser }) {
   );
 }
 
+function ProfileMenu({
+  user,
+  onSignOut,
+}: {
+  user: AuthUser;
+  onSignOut: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const displayName = user.name || user.email || "Signed in";
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function onPointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative min-w-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="account-menu"
+        onClick={() => setOpen((current) => !current)}
+        className="flex min-w-0 max-w-xs items-center gap-3 rounded-full py-1 pl-3 pr-2 text-left transition-colors hover:bg-black/[.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 dark:hover:bg-white/[.06]"
+      >
+        <span className="min-w-0 text-right">
+          <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
+            {displayName}
+          </span>
+          {user.name && user.email ? (
+            <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+              {user.email}
+            </span>
+          ) : null}
+        </span>
+        <UserAvatar user={user} />
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          id="account-menu"
+          role="menu"
+          aria-label="Account"
+          className="absolute right-0 z-30 mt-2 min-w-40 overflow-hidden rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onSignOut();
+            }}
+            className="flex w-full items-center px-4 py-2 text-left text-sm font-medium text-zinc-950 transition-colors hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-none dark:text-zinc-50 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
+          >
+            Sign out
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function formatBytes(size: number | null): string {
   if (size == null) {
     return "";
@@ -550,31 +639,12 @@ export function DataroomShell() {
           Virtual Data Room
         </p>
         {user ? (
-          <div
-            className="flex min-w-0 items-center gap-3"
-            aria-label={`Signed in as ${user.name || user.email || "user"}`}
-          >
-            <div className="min-w-0 text-right">
-              <p className="truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
-                {user.name || user.email || "Signed in"}
-              </p>
-              {user.name && user.email ? (
-                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                  {user.email}
-                </p>
-              ) : null}
-            </div>
-            <UserAvatar user={user} />
-            <button
-              type="button"
-              onClick={() => {
-                void signOut();
-              }}
-              className="inline-flex h-9 items-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
-            >
-              Sign out
-            </button>
-          </div>
+          <ProfileMenu
+            user={user}
+            onSignOut={() => {
+              void signOut();
+            }}
+          />
         ) : (
           <div className="h-9 w-36" aria-hidden="true" />
         )}
