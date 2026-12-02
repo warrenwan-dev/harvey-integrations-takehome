@@ -1,17 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
-type AuthUser = {
-  email?: string | null;
-  name?: string | null;
-  picture?: string | null;
-};
-
-type MeResponse = {
-  user: AuthUser | null;
-  googleConfigured: boolean;
-};
+import { fetchMe, type AuthUser } from "./auth";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   access_denied: "Google sign-in was cancelled.",
@@ -47,6 +39,7 @@ function GoogleLogo() {
 }
 
 export function GoogleAuth() {
+  const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [configured, setConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -69,16 +62,13 @@ export function GoogleAuth() {
     }
 
     const controller = new AbortController();
-    fetch("/api/auth/me", { credentials: "include", signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`Request failed (${response.status})`);
-        }
-        return (await response.json()) as MeResponse;
-      })
+    fetchMe(controller.signal)
       .then((payload) => {
         setUser(payload.user);
         setConfigured(payload.googleConfigured);
+        if (payload.user) {
+          router.replace("/dataroom");
+        }
       })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === "AbortError") {
@@ -91,58 +81,14 @@ export function GoogleAuth() {
       });
 
     return () => controller.abort();
-  }, []);
-
-  async function signOut() {
-    setError(null);
-    const response = await fetch("/api/auth/logout", {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!response.ok) {
-      setError("Sign-out failed.");
-      return;
-    }
-    setUser(null);
-  }
+  }, [router]);
 
   return (
     <div className="flex w-full flex-col gap-2">
-      {loading ? (
+      {loading || user ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Checking Google sign-in…
         </p>
-      ) : user ? (
-        <div className="flex flex-wrap items-center gap-3">
-          {user.picture ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={user.picture}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="h-9 w-9 rounded-full"
-            />
-          ) : null}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-black dark:text-zinc-50">
-              {user.name || user.email || "Signed in"}
-            </p>
-            {user.name && user.email ? (
-              <p className="truncate text-sm text-zinc-600 dark:text-zinc-400">
-                {user.email}
-              </p>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void signOut();
-            }}
-            className="inline-flex h-10 items-center rounded-full border border-solid border-black/[.08] px-4 text-sm font-medium transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
-          >
-            Sign out
-          </button>
-        </div>
       ) : configured ? (
         <a
           href={signInHref}

@@ -7,3 +7,5 @@ flask-sqlalchemy==3.1.1
 sqlalchemy==2.0.44
 alembic==1.16.5
 psycopg[binary]==3.2.13
+redis==5.3.1
+rq==2.6.1

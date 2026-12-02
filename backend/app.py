@@ -39,6 +39,7 @@ def create_app() -> Flask:
         SESSION_COOKIE_SECURE=session_cookie_secure(),
         PREFERRED_URL_SCHEME="https" if session_cookie_secure() else "http",
         PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7,
+        MAX_CONTENT_LENGTH=50 * 1024 * 1024,
     )
     if database_enabled():
         app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URL

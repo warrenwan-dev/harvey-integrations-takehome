@@ -1,0 +1,18 @@
+---
+description: Next.js frontend conventions for this repo's installed version
+globs: frontend/**/*.{ts,tsx,js,jsx,css}
+alwaysApply: false
+---
+
+# Frontend architecture
+
+This project's Next.js version has breaking changes. APIs, conventions, and file structure may differ from training data. Before writing frontend code, read the relevant guide under `frontend/node_modules/next/dist/docs/` and heed deprecation notices.
+
+```tsx
+// ✅ Check frontend/node_modules/next/dist/docs/ for this installed version
+import { connection } from "next/server";
+
+// ❌ Use an App Router API from an older Next.js version without checking the bundled docs
+```
+
+Upgrade reminders from this project's Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow those reminders, and respect a user instruction that declines an upgrade.

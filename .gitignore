@@ -2,3 +2,6 @@
 .env.*
 !.env.example
 .DS_Store
+
+# Local document uploads (UPLOAD_DIR default).
+backend/data/

@@ -7,12 +7,13 @@ Full-stack starter with a Next.js app and a Python API.
 | `frontend` | Next.js (App Router) | http://localhost:3000 |
 | `backend` | Flask with asyncio views | http://127.0.0.1:8000 |
 | `postgres` | PostgreSQL 16 (Compose) | localhost:5433 |
+| `redis` | Redis 7 locally, Upstash Redis on Fly | localhost:6380 |
 
 The homepage calls `GET /api/health` and can sign in with Google. In local development, the Next.js server proxies `/api` to Flask. In Docker, Flask serves the built frontend and the API on one origin. Google users are stored in PostgreSQL via SQLAlchemy; schema changes go through Alembic.
 
 ## Docker
 
-Build and start the app plus PostgreSQL:
+Build and start the app, the RQ worker, PostgreSQL, and Redis:
 
 ```bash
 docker compose up --build
@@ -20,10 +21,10 @@ docker compose up --build
 
 Open http://127.0.0.1:8000. The app container waits for Postgres to be healthy, then runs `alembic upgrade head` before starting Flask. Stop it with `docker compose down`. Add `-v` to also delete the database volume.
 
-To run only the database (for local Flask / Alembic on the host):
+To run only PostgreSQL and Redis (for local Flask, Alembic, and the RQ worker on the host):
 
 ```bash
-docker compose up postgres
+docker compose up postgres redis
 ```
 
 ## Backend
@@ -47,6 +48,12 @@ python app.py
 ```
 
 The default `DATABASE_URL` is `postgresql+psycopg://app:app@127.0.0.1:5433/app` (Compose publishes Postgres on host port 5433). Async routes need the `flask[async]` extra, which is included in `requirements.txt`. The dev server listens on `127.0.0.1:8000`.
+
+Background jobs use [RQ](https://python-rq.org/). The web process only enqueues; `python worker.py` runs the jobs. Compose publishes Redis on host port 6380 (`REDIS_URL=redis://127.0.0.1:6380/0`) so it does not collide with anything already bound to 6379. From `backend/`:
+
+```bash
+python worker.py
+```
 
 ### Migrations
 
@@ -146,6 +153,23 @@ fly deploy
 ```
 
 `fly mpg list -o personal` shows the cluster. `fly mpg connect <cluster-id>` opens `psql`.
+
+Redis is [Upstash Redis](https://fly.io/docs/reference/redis/) provisioned through Fly (`harvey-integrations-takehome-redis` in `sjc`, pay-as-you-go, eviction disabled). `fly redis create` prints a `redis://` URL that only resolves on Fly's private network. Store it as `REDIS_URL`. The `worker` process in `fly.toml` runs `python /app/worker.py` against that URL; local development keeps using Compose Redis.
+
+```bash
+fly redis create \
+  --plan Pay-as-you-go \
+  --name harvey-integrations-takehome-redis \
+  --region sjc \
+  --org personal \
+  --no-replicas \
+  --disable-eviction \
+  --enable-prodpack=false
+fly secrets set REDIS_URL="<url printed by fly redis status>" -a harvey-integrations-takehome
+fly deploy
+```
+
+`fly redis list -o personal` shows the database. `fly redis status harvey-integrations-takehome-redis` prints the private URL. `fly redis connect` opens `redis-cli` through a local proxy. The worker machine stays running; it is not part of the HTTP service that scales to zero.
 
 ## Install note
 

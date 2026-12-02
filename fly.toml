@@ -11,6 +11,11 @@ primary_region = 'sjc'
 [env]
   APP_ORIGIN = 'https://harvey-integrations-takehome.fly.dev'
   # DATABASE_URL is a secret set by `fly mpg attach` (Managed Postgres).
+  # REDIS_URL is a secret from `fly redis create` (Upstash Redis).
+
+[processes]
+  app = 'sh /app/entrypoint.sh'
+  worker = 'python /app/worker.py'
 
 [http_service]
   internal_port = 8000
@@ -24,3 +29,10 @@ primary_region = 'sjc'
   memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
+  processes = ['app']
+
+[[vm]]
+  memory = '512mb'
+  cpu_kind = 'shared'
+  cpus = 1
+  processes = ['worker']

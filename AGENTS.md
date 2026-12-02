@@ -5,6 +5,7 @@ Project conventions for this repo. These apply to Cursor and Claude agents.
 Cursor project rules in `.cursor/rules/` apply to Claude as well. Claude Code does not auto-load those files, so they are imported here:
 
 @.cursor/rules/backend-architecture.mdc
+@.cursor/rules/frontend-architecture.mdc
 
 ## Backend architecture
 

@@ -26,6 +26,13 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "dev-insecure-secret-key")
 _frontend_root = os.environ.get("FRONTEND_DIR")
 FRONTEND_DIR = Path(_frontend_root).resolve() if _frontend_root else None
 
+_upload_dir = os.environ.get("UPLOAD_DIR", "").strip()
+UPLOAD_DIR = (
+    Path(_upload_dir).expanduser().resolve()
+    if _upload_dir
+    else (Path(__file__).resolve().parent / "data" / "uploads").resolve()
+)
+
 
 def google_configured() -> bool:
     return bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)

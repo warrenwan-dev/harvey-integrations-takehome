@@ -34,6 +34,10 @@ def frontend_home(origin: str, error: str | None = None) -> str:
     return url
 
 
+def frontend_dataroom(origin: str) -> str:
+    return f"{origin}/dataroom"
+
+
 def _clear_oauth_session() -> None:
     session.pop("oauth_origin", None)
 
@@ -107,7 +111,7 @@ def google_callback():
 
     session["user"] = user_payload
     session.permanent = True
-    return redirect(frontend_home(origin))
+    return redirect(frontend_dataroom(origin))
 
 
 def logout():

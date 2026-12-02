@@ -5,6 +5,7 @@ from __future__ import annotations
 from flask import Blueprint
 
 from handlers import auth as auth_handlers
+from handlers import documents as document_handlers
 from handlers import frontend as frontend_handlers
 from handlers import health as health_handlers
 
@@ -34,6 +35,31 @@ def google_callback():
 @bp.post("/api/auth/logout")
 def logout():
     return auth_handlers.logout()
+
+
+@bp.get("/api/documents")
+def list_documents():
+    return document_handlers.list_documents()
+
+
+@bp.post("/api/documents/directories")
+def create_directory():
+    return document_handlers.create_directory()
+
+
+@bp.post("/api/documents")
+def upload_document():
+    return document_handlers.upload_document()
+
+
+@bp.get("/api/documents/<int:document_id>/content")
+def document_content(document_id: int):
+    return document_handlers.document_content(document_id)
+
+
+@bp.delete("/api/documents/<int:document_id>")
+def delete_document(document_id: int):
+    return document_handlers.delete_document(document_id)
 
 
 @bp.get("/")
