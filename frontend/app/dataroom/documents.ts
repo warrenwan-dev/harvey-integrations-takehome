@@ -13,9 +13,12 @@ export type DocumentRecord = {
   deleted_at: string | null;
 };
 
+export const DOCUMENT_PAGE_SIZE = 10;
+
 export type DocumentList = {
   parent: DocumentRecord | null;
   documents: DocumentRecord[];
+  has_more: boolean;
 };
 
 async function errorFromResponse(response: Response): Promise<Error> {
@@ -35,16 +38,17 @@ async function errorFromResponse(response: Response): Promise<Error> {
 
 export async function listDocuments(
   parentId: number | null,
-  signal?: AbortSignal,
+  options: { offset?: number; limit?: number; signal?: AbortSignal } = {},
 ): Promise<DocumentList> {
   const params = new URLSearchParams();
   if (parentId != null) {
     params.set("parent_id", String(parentId));
   }
-  const query = params.toString();
-  const response = await fetch(`/api/documents${query ? `?${query}` : ""}`, {
+  params.set("limit", String(options.limit ?? DOCUMENT_PAGE_SIZE));
+  params.set("offset", String(options.offset ?? 0));
+  const response = await fetch(`/api/documents?${params.toString()}`, {
     credentials: "include",
-    signal,
+    signal: options.signal,
   });
   if (!response.ok) {
     throw await errorFromResponse(response);
