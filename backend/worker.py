@@ -16,9 +16,36 @@ from __future__ import annotations
 
 import sys
 
-from rq import Queue, Worker
+from rq import Queue, SimpleWorker, Worker
 
 from queueing import QUEUE_NAME, redis_connection
+
+_JOB_PATH = "jobs.drive_imports.import_drive_item"
+_JOB_TIMEOUT_SECONDS = 30 * 60
+
+
+def _worker_class():
+    # macOS framework Python aborts RQ's forked work-horse
+    # (objc NSNumber initialize / fork safety). Run jobs in-process locally.
+    if sys.platform == "darwin":
+        return SimpleWorker
+    return Worker
+
+
+def _requeue_stuck_imports(queue: Queue) -> None:
+    from app import app
+    from db import db
+    from models.drive_imports import DriveImport
+
+    with app.app_context():
+        try:
+            rows = DriveImport.list_queued()
+            for row in rows:
+                queue.enqueue(_JOB_PATH, row.id, job_timeout=_JOB_TIMEOUT_SECONDS)
+            if rows:
+                print(f"Re-queued {len(rows)} Drive import(s) still marked queued.")
+        finally:
+            db.session.remove()
 
 
 def main() -> int:
@@ -32,7 +59,13 @@ def main() -> int:
         print(f"Redis is not reachable: {exc}", file=sys.stderr)
         return 1
 
-    worker = Worker([Queue(QUEUE_NAME, connection=connection)], connection=connection)
+    queue = Queue(QUEUE_NAME, connection=connection)
+    try:
+        _requeue_stuck_imports(queue)
+    except Exception as exc:
+        print(f"Could not re-queue stuck Drive imports: {exc}", file=sys.stderr)
+
+    worker = _worker_class()([queue], connection=connection)
     worker.work(with_scheduler=False, logging_level="INFO")
     return 0
 
