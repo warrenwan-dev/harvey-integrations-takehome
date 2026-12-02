@@ -7,6 +7,7 @@ import {
   useState,
   type DragEvent,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
 
@@ -565,6 +566,160 @@ function UploadFilesDialog({
   );
 }
 
+type FileIconKind = "directory" | "image" | "video" | "audio" | "pdf" | "file";
+
+const IMAGE_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "svg",
+  "bmp",
+  "ico",
+  "heic",
+  "heif",
+  "tif",
+  "tiff",
+]);
+const VIDEO_EXTENSIONS = new Set([
+  "mp4",
+  "mov",
+  "webm",
+  "avi",
+  "mkv",
+  "m4v",
+  "wmv",
+  "flv",
+]);
+const AUDIO_EXTENSIONS = new Set([
+  "mp3",
+  "wav",
+  "m4a",
+  "aac",
+  "ogg",
+  "flac",
+  "wma",
+]);
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0 || dot === name.length - 1) {
+    return "";
+  }
+  return name.slice(dot + 1).toLowerCase();
+}
+
+function fileIconKind(item: DocumentRecord): FileIconKind {
+  if (item.kind === "directory") {
+    return "directory";
+  }
+  const contentType = (item.content_type || "").toLowerCase();
+  const extension = extensionOf(item.name);
+  if (contentType.startsWith("image/") || IMAGE_EXTENSIONS.has(extension)) {
+    return "image";
+  }
+  if (contentType.startsWith("video/") || VIDEO_EXTENSIONS.has(extension)) {
+    return "video";
+  }
+  if (contentType.startsWith("audio/") || AUDIO_EXTENSIONS.has(extension)) {
+    return "audio";
+  }
+  if (contentType === "application/pdf" || extension === "pdf") {
+    return "pdf";
+  }
+  return "file";
+}
+
+function IconShell({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      >
+        {children}
+      </svg>
+    </span>
+  );
+}
+
+function DocumentTypeIcon({ item }: { item: DocumentRecord }) {
+  const kind = fileIconKind(item);
+  if (kind === "directory") {
+    return (
+      <IconShell>
+        <path
+          d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </IconShell>
+    );
+  }
+  if (kind === "image") {
+    return (
+      <IconShell>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <circle cx="9" cy="10" r="1.5" fill="currentColor" stroke="none" />
+        <path
+          d="m21 15-4.5-4.5L8 19"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </IconShell>
+    );
+  }
+  if (kind === "video") {
+    return (
+      <IconShell>
+        <rect x="3" y="6" width="13" height="12" rx="2" />
+        <path d="m16 10 5-3v10l-5-3v-4z" strokeLinejoin="round" />
+      </IconShell>
+    );
+  }
+  if (kind === "audio") {
+    return (
+      <IconShell>
+        <path
+          d="M9 18V6l10-2v12"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="7" cy="18" r="2" />
+        <circle cx="17" cy="16" r="2" />
+      </IconShell>
+    );
+  }
+  if (kind === "pdf") {
+    return (
+      <IconShell>
+        <path
+          d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+          strokeLinejoin="round"
+        />
+        <path d="M14 3v5h5" strokeLinejoin="round" />
+        <path d="M9 14h6M9 17h4" strokeLinecap="round" />
+      </IconShell>
+    );
+  }
+  return (
+    <IconShell>
+      <path
+        d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+        strokeLinejoin="round"
+      />
+      <path d="M14 3v5h5" strokeLinejoin="round" />
+    </IconShell>
+  );
+}
+
 function DocumentBrowser({
   driveConnected,
   pickerConfigured,
@@ -831,12 +986,7 @@ function DocumentBrowser({
                     disabled={busy}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-xs font-medium uppercase text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-                    >
-                      Dir
-                    </span>
+                    <DocumentTypeIcon item={item} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
                         {item.name}
@@ -849,12 +999,7 @@ function DocumentBrowser({
                   </button>
                 ) : (
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-xs font-medium uppercase text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-                    >
-                      File
-                    </span>
+                    <DocumentTypeIcon item={item} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
                         {item.name}

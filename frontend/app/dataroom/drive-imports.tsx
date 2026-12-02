@@ -45,6 +45,12 @@ function importsFinished(
   });
 }
 
+function hasPendingImports(imports: DriveImportRecord[]): boolean {
+  return imports.some(
+    (item) => item.status === "queued" || item.status === "importing",
+  );
+}
+
 export function useDriveImports(
   parentId: number | null,
   onDocumentsChanged: () => void,
@@ -57,9 +63,14 @@ export function useDriveImports(
   const importsRef = useRef<DriveImportRecord[]>([]);
   const onChangedRef = useRef(onDocumentsChanged);
   const ticket = useRef(0);
+  const pending = hasPendingImports(imports);
   onChangedRef.current = onDocumentsChanged;
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     let stopped = false;
 
     async function poll() {
@@ -88,11 +99,13 @@ export function useDriveImports(
       }
     }
 
-    if (!enabled) {
-      return;
+    void poll();
+    if (!pending) {
+      return () => {
+        stopped = true;
+      };
     }
 
-    void poll();
     const timer = window.setInterval(() => {
       void poll();
     }, IMPORT_POLL_INTERVAL_MS);
@@ -100,7 +113,7 @@ export function useDriveImports(
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [enabled, parentId]);
+  }, [enabled, parentId, pending]);
 
   async function openPicker(): Promise<"imported" | "cancelled" | "error"> {
     setPickerBusy(true);
@@ -181,8 +194,8 @@ export function DriveImportButton({
 }
 
 function pendingCount(imports: DriveImportRecord[]): number {
-  return imports.filter(
-    (item) => item.status === "queued" || item.status === "importing",
+  return imports.filter((item) =>
+    item.status === "queued" || item.status === "importing",
   ).length;
 }
 
@@ -204,7 +217,7 @@ function importSummary(imports: DriveImportRecord[]): string {
   return "Recent imports.";
 }
 
-function BellIcon() {
+function ImportIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -215,11 +228,15 @@ function BellIcon() {
       strokeWidth="1.8"
     >
       <path
-        d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9"
+        d="M12 3v12m0 0-4-4m4 4 4-4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <path d="M10 20a2 2 0 0 0 4 0" strokeLinecap="round" />
+      <path
+        d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -283,7 +300,7 @@ export function DriveImportNotifications({
         onClick={() => setOpen(true)}
         className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-solid border-black/[.08] text-zinc-700 transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:text-zinc-200 dark:hover:bg-[#1a1a1a]"
       >
-        <BellIcon />
+        <ImportIcon />
         {badge > 0 ? (
           <span
             className={`absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white ${
