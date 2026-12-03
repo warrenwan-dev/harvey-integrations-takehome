@@ -40,26 +40,42 @@ flowchart LR
 
 ## Design Choices
 
-1. Background worker for drive imports: Imports can outlive a HTTP timeout depending on the imported documents. Hence doing so inflight request would lock the UI and a variety of failure modes such as a reload or navigation cancels the in-flight request and aborts the download. The API enqueues the job on Redis and returns immediately. Then a RQ worker pulls it, make the appropriate API calls to google, and import the selected files. That keeps imports running if the user leaves the page, and it is how the path scales with more workers, not longer request handlers.
+- **Background worker for drive imports:** Imports can outlive a HTTP timeout depending on the imported documents. Hence doing so inflight request would lock the UI and a variety of failure modes such as a reload or navigation cancels the in-flight request and aborts the download. The API enqueues the job on Redis and returns immediately. Then a RQ worker pulls it, make the appropriate API calls to google, and import the selected files. That keeps imports running if the user leaves the page, and it is how the path scales with more workers, not longer request handlers.
 
-2. Frontend polling for drive import status: The worker already writes status to Postgres, so the UI only needs to notice when a job finishes. For the MVP that is a short interval poll of `/api/drive/imports`: imports are infrequent, a few seconds of lag is treated as acceptable and a reload already loads the latest rows. A persistent SSE or WebSocket connection would be add additional scope to the MVP and given the single use case for status updates, interval polling is deemed optimal.
+- **Frontend polling for drive import status:** The worker already writes status to Postgres, so the UI only needs to notice when a job finishes. For the MVP that is a short interval poll of `/api/drive/imports`: imports are infrequent, a few seconds of lag is treated as acceptable and a reload already loads the latest rows. A persistent SSE or WebSocket connection would be add additional scope to the MVP and given the single use case for status updates, interval polling is deemed optimal.
 
-3. PostgreSQL selection: Folders and files are a tree owned by a user (`documents.parent_id`, `documents.created_by`), and given the relational data with unique live sibling names and foreign keys postgres was picked. Additionally it enforces ACID transactions with little overhead. Compared to a NoSQL such as Mongo, it would push the same integrity into application code. Postgres transactions also allows for file versioning later without changing the storage model. Note that file version is out of scope for the MVP.
+- **PostgreSQL selection:** Folders and files are a tree owned by a user (`documents.parent_id`, `documents.created_by`), and given the relational data with unique live sibling names and foreign keys postgres was picked. Additionally it enforces ACID transactions with little overhead. Compared to a NoSQL such as Mongo, it would push the same integrity into application code. Postgres transactions also allows for file versioning later without changing the storage model. Note that file version is out of scope for the MVP.
 
-4. Oauth token storage: Stored on postgres table `oauth_connections` stores the refresh token only, encrypted. Login can succeed without Drive, and a grant can be revoked or rotated without touching the session. Hence `oauth_connections` stores that grant as its own row (user, provider, scopes, token). The access tokens expire in minutes and the worker mints a short-lived one when it talks to Drive. Storing the access token would add a secret that goes stale immediately and increase security risk. The refresh token on the other hand is encrypted at rest so a database copy is not enough without the secret key.
+- **Oauth token storage:** Stored on postgres table `oauth_connections` stores the refresh token only, encrypted. Login can succeed without Drive, and a grant can be revoked or rotated without touching the session. Hence `oauth_connections` stores that grant as its own row (user, provider, scopes, token). The access tokens expire in minutes and the worker mints a short-lived one when it talks to Drive. Storing the access token would add a secret that goes stale immediately and increase security risk. The refresh token on the other hand is encrypted at rest so a database copy is not enough without the secret key.
 
-5. File authorization is owner-only, not a dedicated engine: Users can only list, preview, download, or delete documents they uploaded (or imported). There is no sharing and no roles, so a policy engine would be unused scope. The session identifies the user and every document query then filters on `documents.created_by`. A document id that belongs to someone else is treated as missing (404). Bytes on disk follow the same split: `UPLOAD_DIR / {user_id} / {storage_key}`, resolved from that owned row rather than a client-supplied path.
+- **File authorization is owner-only, not a dedicated engine:** Users can only list, preview, download, or delete documents they uploaded (or imported). There is no sharing and no roles, so a policy engine would be unused scope. The session identifies the user and every document query then filters on `documents.created_by`. A document id that belongs to someone else is treated as missing (404). Bytes on disk follow the same split: `UPLOAD_DIR / {user_id} / {storage_key}`, resolved from that owned row rather than a client-supplied path.
 
-6. User sessions persist via a signed cookie: After Google OAuth, Flask stores the signed-in user on `session["user"]` and marks the session permanent. That payload lives in a client cookie signed with `SECRET_KEY` and not in Redis or Postgres, so there is no server-side session store to run or expire. The cookie is HttpOnly and SameSite=Lax, Secure in production, and lasts seven days. Logout clears the cookie. Drive refresh tokens stay in `oauth_connections` while the session cookie only identifies who is signed in.
+- **User sessions persist via a signed cookie:** After Google OAuth, Flask stores the signed-in user on `session["user"]` and marks the session permanent. That payload lives in a client cookie signed with `SECRET_KEY` and not in Redis or Postgres, so there is no server-side session store to run or expire. The cookie is HttpOnly and SameSite=Lax, Secure in production, and lasts seven days. Logout clears the cookie. Drive refresh tokens stay in `oauth_connections` while the session cookie only identifies who is signed in.
 
 ### Out of scope (MVP)
 
-- Object storage: Files live on disk next to the API as noted in the requirement document.
-- Workers as separate machines: The worker stays on the same process host as the API because both need that shared disk. Splitting workers out would require a central object storage.
-- Rate limits: No per-user or per-IP throttling on uploads, Drive imports, or API calls to limit scope and size of the repo for reviewability.
-- Observability metrics: No latency or traffic metrics (request duration, queue depth, import throughput). Logs and job status in Postgres are the only signals.
-- File versioning: Each document is a single current file. Prior versions, restore, and a version history are not stored.
-- URL path state: Folder location lives in client state, not the URL. Navigating into a nested folder and refreshing returns the user to the root.
+- **Object storage:** Files live on disk next to the API as noted in the requirement document.
+- **Workers as separate machines:** The worker stays on the same process host as the API because both need that shared disk. Splitting workers out would require a central object storage.
+- **Rate limits:** No per-user or per-IP throttling on uploads, Drive imports, or API calls to limit scope and size of the repo for reviewability.
+- **Observability metrics:** No latency or traffic metrics (request duration, queue depth, import throughput). Logs and job status in Postgres are the only signals.
+- **File versioning:** Each document is a single current file. Prior versions, restore, and a version history are not stored.
+- **URL path state:** Folder location lives in client state, not the URL. Navigating into a nested folder and refreshing returns the user to the root.
+
+## Security
+
+- **HttpOnly session cookie:** The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` in production (`SESSION_COOKIE_SECURE` / HTTPS origin). JavaScript cannot read it, and cross-site POSTs do not send it under Lax.
+
+- **CORS allowlist:** `flask-cors` allows only configured origins (`APP_ORIGIN`, Fly hostname, local dev URLs, and `OAUTH_ALLOWED_ORIGINS`) with credentials. Arbitrary sites cannot call credentialed APIs against this origin.
+
+- **Owner-only authorization:** Document list, preview, download, and delete all filter on `documents.created_by` for the session user. Another user's document id is treated as missing (404). On-disk paths are always `UPLOAD_DIR / {user_id} / {storage_key}` resolved from that owned row, never a client-supplied path.
+
+- **Path traversal defenses:** Upload storage keys must match a fixed hex pattern and are resolved under the user's upload directory (`relative_to` / parent checks). Static frontend assets use `werkzeug.security.safe_join` so `..` segments cannot escape `FRONTEND_DIR`.
+
+- **Least-privilege Google scope:** Drive access uses `drive.readonly` only — enough to download picked files and list picked folders, not to modify or delete anything in Google Drive.
+
+- **Upload size cap:** Flask `MAX_CONTENT_LENGTH` is 50 MiB so oversized bodies are rejected before handlers buffer them.
+
+- **Parameterized queries:** Document and auth data access goes through SQLAlchemy / bound SQL parameters rather than string-built queries, which avoids classic SQL injection on those paths.
 
 ## Hosting
 
