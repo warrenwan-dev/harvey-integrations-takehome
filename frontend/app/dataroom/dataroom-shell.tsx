@@ -26,6 +26,8 @@ import {
   uploadDocument,
   type DocumentRecord,
 } from "./documents";
+import { DownloadPromptDialog, FilePreviewDialog } from "./file-preview";
+import { fileIconKind, previewKind } from "./file-types";
 
 type Crumb = {
   id: number | null;
@@ -567,71 +569,6 @@ function UploadFilesDialog({
   );
 }
 
-type FileIconKind = "directory" | "image" | "video" | "audio" | "pdf" | "file";
-
-const IMAGE_EXTENSIONS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "svg",
-  "bmp",
-  "ico",
-  "heic",
-  "heif",
-  "tif",
-  "tiff",
-]);
-const VIDEO_EXTENSIONS = new Set([
-  "mp4",
-  "mov",
-  "webm",
-  "avi",
-  "mkv",
-  "m4v",
-  "wmv",
-  "flv",
-]);
-const AUDIO_EXTENSIONS = new Set([
-  "mp3",
-  "wav",
-  "m4a",
-  "aac",
-  "ogg",
-  "flac",
-  "wma",
-]);
-
-function extensionOf(name: string): string {
-  const dot = name.lastIndexOf(".");
-  if (dot < 0 || dot === name.length - 1) {
-    return "";
-  }
-  return name.slice(dot + 1).toLowerCase();
-}
-
-function fileIconKind(item: DocumentRecord): FileIconKind {
-  if (item.kind === "directory") {
-    return "directory";
-  }
-  const contentType = (item.content_type || "").toLowerCase();
-  const extension = extensionOf(item.name);
-  if (contentType.startsWith("image/") || IMAGE_EXTENSIONS.has(extension)) {
-    return "image";
-  }
-  if (contentType.startsWith("video/") || VIDEO_EXTENSIONS.has(extension)) {
-    return "video";
-  }
-  if (contentType.startsWith("audio/") || AUDIO_EXTENSIONS.has(extension)) {
-    return "audio";
-  }
-  if (contentType === "application/pdf" || extension === "pdf") {
-    return "pdf";
-  }
-  return "file";
-}
-
 function IconShell({ children }: { children: ReactNode }) {
   return (
     <span
@@ -748,6 +685,8 @@ function DocumentBrowser({
   const [error, setError] = useState<string | null>(null);
   const [folderOpen, setFolderOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [previewItem, setPreviewItem] = useState<DocumentRecord | null>(null);
+  const [downloadPrompt, setDownloadPrompt] = useState<DocumentRecord | null>(null);
   const parentId = crumbs[crumbs.length - 1]?.id ?? null;
 
   useEffect(() => {
@@ -911,6 +850,15 @@ function DocumentBrowser({
     setCrumbs((current) => [...current, { id: item.id, name: item.name }]);
   }
 
+  function onOpenFile(item: DocumentRecord) {
+    const kind = previewKind(item.name, item.content_type);
+    if (kind === "archive" || kind === "download") {
+      setDownloadPrompt(item);
+      return;
+    }
+    setPreviewItem(item);
+  }
+
   async function onDownload(item: DocumentRecord) {
     setBusy(true);
     setError(null);
@@ -1065,7 +1013,8 @@ function DocumentBrowser({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => void onDownload(item)}
+                    data-file-id={item.id}
+                    onClick={() => onOpenFile(item)}
                     disabled={busy}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -1137,6 +1086,21 @@ function DocumentBrowser({
           }
         }}
         onUpload={onUpload}
+      />
+      <FilePreviewDialog
+        item={previewItem}
+        onClose={() => setPreviewItem(null)}
+        onDownload={(file) => {
+          void onDownload(file);
+        }}
+      />
+      <DownloadPromptDialog
+        item={downloadPrompt}
+        busy={busy}
+        onClose={() => setDownloadPrompt(null)}
+        onDownload={(file) => {
+          void onDownload(file);
+        }}
       />
     </main>
   );
