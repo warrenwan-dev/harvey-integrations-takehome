@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -27,7 +26,8 @@ import {
   uploadDocument,
   type DocumentRecord,
 } from "./documents";
-import { rankByFuzzyName } from "./fuzzy-name";
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 type Crumb = {
   id: number | null;
@@ -751,12 +751,19 @@ function DocumentBrowser({
   const [folderOpen, setFolderOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const parentId = crumbs[crumbs.length - 1]?.id ?? null;
-  const trimmedQuery = query.trim();
-  const visibleDocuments = useMemo(
-    () => rankByFuzzyName(documents, trimmedQuery),
-    [documents, trimmedQuery],
-  );
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    const handle = window.setTimeout(
+      () => {
+        setDebouncedQuery(trimmed);
+      },
+      trimmed ? SEARCH_DEBOUNCE_MS : 0,
+    );
+    return () => window.clearTimeout(handle);
+  }, [query]);
 
   useEffect(() => {
     const epoch = ++listEpoch.current;
@@ -765,7 +772,10 @@ function DocumentBrowser({
     setLoadingMore(false);
     setHasMore(false);
     setError(null);
-    listDocuments(parentId, { signal: controller.signal })
+    listDocuments(parentId, {
+      search: debouncedQuery,
+      signal: controller.signal,
+    })
       .then((payload) => {
         if (listEpoch.current !== epoch) {
           return;
@@ -793,7 +803,7 @@ function DocumentBrowser({
       });
 
     return () => controller.abort();
-  }, [parentId]);
+  }, [debouncedQuery, parentId]);
 
   const refresh = useCallback(async () => {
     const epoch = ++listEpoch.current;
@@ -805,6 +815,7 @@ function DocumentBrowser({
       const payload = await listDocuments(parentId, {
         offset,
         limit: DOCUMENT_PAGE_SIZE,
+        search: debouncedQuery,
       });
       if (listEpoch.current !== epoch) {
         return;
@@ -818,7 +829,7 @@ function DocumentBrowser({
     }
     setDocuments(collected);
     setHasMore(more);
-  }, [documents.length, parentId]);
+  }, [debouncedQuery, documents.length, parentId]);
 
   useEffect(() => {
     onParentIdChange(parentId);
@@ -888,7 +899,10 @@ function DocumentBrowser({
     setLoadingMore(true);
     setError(null);
     try {
-      const payload = await listDocuments(parentId, { offset });
+      const payload = await listDocuments(parentId, {
+        offset,
+        search: debouncedQuery,
+      });
       if (listEpoch.current !== epoch) {
         return;
       }
@@ -917,6 +931,7 @@ function DocumentBrowser({
       return;
     }
     setQuery("");
+    setDebouncedQuery("");
     setCrumbs((current) => [...current, { id: item.id, name: item.name }]);
   }
 
@@ -1020,6 +1035,7 @@ function DocumentBrowser({
                     type="button"
                     onClick={() => {
                     setQuery("");
+                    setDebouncedQuery("");
                     setCrumbs(crumbs.slice(0, index + 1));
                   }}
                     className="text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
@@ -1074,9 +1090,13 @@ function DocumentBrowser({
         className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
       >
         <p className="sr-only" aria-live="polite">
-          {loading || !trimmedQuery
+          {loading || !debouncedQuery
             ? ""
-            : `${visibleDocuments.length} ${visibleDocuments.length === 1 ? "match" : "matches"}`}
+            : documents.length === 0
+              ? "No matches"
+              : hasMore
+                ? "Matching files"
+                : `${documents.length} ${documents.length === 1 ? "match" : "matches"}`}
         </p>
         {loading ? (
           <p className="px-4 py-8 text-sm text-zinc-500 dark:text-zinc-400">
@@ -1084,15 +1104,13 @@ function DocumentBrowser({
           </p>
         ) : documents.length === 0 ? (
           <p className="px-4 py-8 text-sm text-zinc-500 dark:text-zinc-400">
-            This folder is empty.
-          </p>
-        ) : visibleDocuments.length === 0 ? (
-          <p className="px-4 py-8 text-sm text-zinc-500 dark:text-zinc-400">
-            No files match “{trimmedQuery}”.
+            {debouncedQuery
+              ? `No files match “${debouncedQuery}”.`
+              : "This folder is empty."}
           </p>
         ) : (
           <ul>
-            {visibleDocuments.map((item) => (
+            {documents.map((item) => (
               <li
                 key={item.id}
                 className="flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"

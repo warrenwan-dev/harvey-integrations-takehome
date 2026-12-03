@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import db
+from fuzzy_name import rank_by_fuzzy_name
 
 KIND_DIRECTORY = "directory"
 KIND_FILE = "file"
@@ -132,6 +133,7 @@ class Document(db.Model):
         parent_id: Optional[int],
         limit: int,
         offset: int,
+        name_query: Optional[str] = None,
     ) -> list[Document]:
         parent_clause = (
             cls.parent_id.is_(None)
@@ -139,15 +141,30 @@ class Document(db.Model):
             else cls.parent_id == parent_id
         )
         directory_first = case((cls.kind == KIND_DIRECTORY, 0), else_=1)
+        statement = select(cls).where(
+            cls.created_by == created_by,
+            cls.deleted_at.is_(None),
+            parent_clause,
+        )
+        query = (name_query or "").strip()
+        if query:
+            # Rank every name in this folder, then page the matches. A SQL
+            # LIMIT would hide matches that sit past the current page.
+            rows = list(db.session.scalars(statement))
+            ranked = rank_by_fuzzy_name(
+                rows,
+                query,
+                name_of=lambda document: document.name,
+                tie_key=lambda document: (
+                    0 if document.kind == KIND_DIRECTORY else 1,
+                    document.name.casefold(),
+                    document.id,
+                ),
+            )
+            return ranked[offset : offset + limit]
         return list(
             db.session.scalars(
-                select(cls)
-                .where(
-                    cls.created_by == created_by,
-                    cls.deleted_at.is_(None),
-                    parent_clause,
-                )
-                .order_by(directory_first, cls.name, cls.id)
+                statement.order_by(directory_first, cls.name, cls.id)
                 .limit(limit)
                 .offset(offset)
             )

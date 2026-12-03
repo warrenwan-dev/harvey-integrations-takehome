@@ -38,11 +38,20 @@ async function errorFromResponse(response: Response): Promise<Error> {
 
 export async function listDocuments(
   parentId: number | null,
-  options: { offset?: number; limit?: number; signal?: AbortSignal } = {},
+  options: {
+    offset?: number;
+    limit?: number;
+    search?: string;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<DocumentList> {
   const params = new URLSearchParams();
   if (parentId != null) {
     params.set("parent_id", String(parentId));
+  }
+  const search = options.search?.trim();
+  if (search) {
+    params.set("q", search);
   }
   params.set("limit", String(options.limit ?? DOCUMENT_PAGE_SIZE));
   params.set("offset", String(options.offset ?? 0));
