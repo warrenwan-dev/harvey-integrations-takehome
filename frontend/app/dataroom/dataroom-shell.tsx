@@ -1236,8 +1236,12 @@ function DataroomHeader({
     const identityExtra = 32;
 
     function update() {
+      const node = headerRef.current;
+      if (!node) {
+        return;
+      }
       const identityWidth = identityMeasureRef.current?.scrollWidth ?? 0;
-      const { scrollWidth, clientWidth } = header;
+      const { scrollWidth, clientWidth } = node;
       setCompactAccount((isCompact) => {
         if (isCompact) {
           return scrollWidth + identityWidth + identityExtra > clientWidth;
