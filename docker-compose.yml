@@ -33,7 +33,8 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       SECRET_KEY: ${SECRET_KEY:-dev-insecure-secret-key}
-      APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8000}
+      # Fixed for Compose so a host Next.js APP_ORIGIN=:3000 in .env does not break OAuth.
+      APP_ORIGIN: http://localhost:8000
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
       UPLOAD_DIR: /data/uploads
       REDIS_URL: redis://redis:6379/0
@@ -55,7 +56,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       SECRET_KEY: ${SECRET_KEY:-dev-insecure-secret-key}
-      APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8000}
+      APP_ORIGIN: http://localhost:8000
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
       UPLOAD_DIR: /data/uploads
       REDIS_URL: redis://redis:6379/0

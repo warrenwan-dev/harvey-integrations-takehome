@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { fetchMe, signOutRequest, type AuthUser } from "../auth";
@@ -1236,9 +1237,12 @@ export function DataroomShell() {
   return (
     <div className="flex min-h-full flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
       <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-zinc-200 bg-white px-6 py-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <p className="text-sm font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+        <Link
+          href="/dataroom"
+          className="text-sm font-semibold tracking-tight text-zinc-950 no-underline dark:text-zinc-50"
+        >
           Virtual Data Room
-        </p>
+        </Link>
         {user ? (
           <div className="flex min-w-0 items-center gap-3">
             <DriveImportNotifications
