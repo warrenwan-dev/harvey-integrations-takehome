@@ -4,12 +4,12 @@ Solution for [Integrations Takehome](https://docs.google.com/document/d/11IDx_Ji
 
 ## Tech stack overview
 
-| Path | Stack | URL |
+| Path | Stack | Why |
 | --- | --- | --- |
-| `frontend` | Next.js (App Router) | http://localhost:3000 |
-| `backend` | Flask | http://127.0.0.1:8000 |
-| `postgres` | PostgreSQL | localhost:5433 |
-| `redis` | Redis 7 | localhost:6380 |
+| `frontend` | Next.js (App Router) | Fast React UI with App Router and a static export Flask can serve on one origin. |
+| `backend` | Flask API | Lightweight Python API for OAuth, documents, and enqueueing work without a heavy framework. |
+| `postgres` | PostgreSQL | Relational ACID store for users, folder trees, OAuth grants, and import status. |
+| `redis` | Redis | Job queue for RQ so Drive imports run off the request path. |
 
 ## Architecture
 
