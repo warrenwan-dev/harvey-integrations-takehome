@@ -3,13 +3,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type DragEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { fetchMe, signOutRequest, type AuthUser } from "../auth";
@@ -61,12 +62,30 @@ function UserAvatar({ user }: { user: AuthUser }) {
   );
 }
 
+function ProfileIdentity({ user }: { user: AuthUser }) {
+  const displayName = user.name || user.email || "Signed in";
+  return (
+    <>
+      <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
+        {displayName}
+      </span>
+      {user.name && user.email ? (
+        <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+          {user.email}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 function ProfileMenu({
   user,
   onSignOut,
+  compact,
 }: {
   user: AuthUser;
   onSignOut: () => void;
+  compact: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -103,26 +122,26 @@ function ProfileMenu({
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative min-w-0">
+    <div ref={rootRef} className="relative shrink-0">
       <button
         ref={triggerRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls="account-menu"
+        aria-label={compact ? displayName : undefined}
         onClick={() => setOpen((current) => !current)}
-        className="flex min-w-0 max-w-xs items-center gap-3 rounded-full py-1 pl-3 pr-2 text-left transition-colors hover:bg-black/[.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 dark:hover:bg-white/[.06]"
+        className={`flex items-center rounded-full text-left transition-colors hover:bg-black/[.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 dark:hover:bg-white/[.06] ${
+          compact
+            ? "p-0.5"
+            : "min-w-0 max-w-xs gap-3 py-1 pl-3 pr-2"
+        }`}
       >
-        <span className="min-w-0 text-right">
-          <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
-            {displayName}
+        {compact ? null : (
+          <span className="min-w-0 text-right">
+            <ProfileIdentity user={user} />
           </span>
-          {user.name && user.email ? (
-            <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
-              {user.email}
-            </span>
-          ) : null}
-        </span>
+        )}
         <UserAvatar user={user} />
       </button>
       {open ? (
@@ -917,23 +936,23 @@ function DocumentBrowser({
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             Documents
           </h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 max-w-xl text-sm text-zinc-500 dark:text-zinc-400">
             Files you upload or import from Google Drive stay on this server
             and are visible only to you.
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={() => setFolderOpen(true)}
-            className="inline-flex h-9 items-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
+            className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
           >
             Create folder
           </button>
@@ -954,14 +973,14 @@ function DocumentBrowser({
             type="button"
             disabled={busy}
             onClick={() => setUploadOpen(true)}
-            className="inline-flex h-9 items-center rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+            className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
           >
             Upload file
           </button>
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <nav
           aria-label="Folder path"
           className="flex min-w-0 flex-wrap items-center gap-1 text-sm"
@@ -996,7 +1015,7 @@ function DocumentBrowser({
             );
           })}
         </nav>
-        <label className="relative ml-auto block w-56 shrink-0">
+        <label className="relative block w-full sm:ml-auto sm:w-56 sm:shrink-0">
           <span className="sr-only">Search files in this folder</span>
           <svg
             aria-hidden="true"
@@ -1062,7 +1081,7 @@ function DocumentBrowser({
             {documents.map((item) => (
               <li
                 key={item.id}
-                className="flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
+                className="flex min-w-0 items-center gap-2 border-b border-zinc-100 px-3 py-3 last:border-b-0 transition-colors hover:bg-zinc-50 sm:gap-3 sm:px-4 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
               >
                 {item.kind === "directory" ? (
                   <button
@@ -1107,7 +1126,7 @@ function DocumentBrowser({
                     type="button"
                     onClick={() => void onDownload(item)}
                     disabled={busy}
-                    className="inline-flex h-8 items-center rounded-full px-3 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="inline-flex h-8 shrink-0 items-center rounded-full px-2 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 sm:px-3 dark:text-zinc-300 dark:hover:bg-zinc-800"
                   >
                     <span className="sr-only">Download {item.name}</span>
                     <span aria-hidden="true">Download</span>
@@ -1117,7 +1136,7 @@ function DocumentBrowser({
                   type="button"
                   onClick={() => void onDelete(item)}
                   disabled={busy}
-                  className="inline-flex h-8 items-center rounded-full px-3 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="inline-flex h-8 shrink-0 items-center rounded-full px-2 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 sm:px-3 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   <span className="sr-only">Delete {item.name}</span>
                   <span aria-hidden="true">Delete</span>
@@ -1175,6 +1194,106 @@ function DocumentBrowser({
         }}
       />
     </main>
+  );
+}
+
+function reloadDataroom(event: MouseEvent<HTMLAnchorElement>) {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+}
+
+function DataroomHeader({
+  user,
+  onSignOut,
+  drive,
+  importNotice,
+}: {
+  user: AuthUser | null;
+  onSignOut: () => void;
+  drive: ReturnType<typeof useDriveImports>;
+  importNotice: number;
+}) {
+  const headerRef = useRef<HTMLElement>(null);
+  const identityMeasureRef = useRef<HTMLSpanElement>(null);
+  const [compactAccount, setCompactAccount] = useState(false);
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header || !user) {
+      return;
+    }
+
+    const identityExtra = 32;
+
+    function update() {
+      const identityWidth = identityMeasureRef.current?.scrollWidth ?? 0;
+      const { scrollWidth, clientWidth } = header;
+      setCompactAccount((isCompact) => {
+        if (isCompact) {
+          return scrollWidth + identityWidth + identityExtra > clientWidth;
+        }
+        return scrollWidth > clientWidth;
+      });
+    }
+
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    if (identityMeasureRef.current) {
+      observer.observe(identityMeasureRef.current);
+    }
+    update();
+    return () => observer.disconnect();
+  }, [user]);
+
+  return (
+    <header
+      ref={headerRef}
+      className="relative flex min-h-16 flex-nowrap items-center justify-between gap-3 border-b border-zinc-200 bg-white px-4 py-3 sm:px-6 dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      <a
+        href="/dataroom"
+        onClick={reloadDataroom}
+        className="shrink-0 whitespace-nowrap text-sm font-semibold tracking-tight text-zinc-950 no-underline dark:text-zinc-50"
+      >
+        Virtual Data Room
+      </a>
+      {user ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute h-px w-px overflow-hidden"
+          >
+            <span ref={identityMeasureRef} className="inline-block w-max">
+              <ProfileIdentity user={user} />
+            </span>
+          </span>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <DriveImportNotifications
+              imports={drive.imports}
+              error={drive.error}
+              openSignal={importNotice}
+            />
+            <ProfileMenu
+              user={user}
+              compact={compactAccount}
+              onSignOut={onSignOut}
+            />
+          </div>
+        </>
+      ) : (
+        <div className="h-9 w-9 shrink-0" aria-hidden="true" />
+      )}
+    </header>
   );
 }
 
@@ -1236,33 +1355,16 @@ export function DataroomShell() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
-      <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-zinc-200 bg-white px-6 py-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <Link
-          href="/dataroom"
-          className="text-sm font-semibold tracking-tight text-zinc-950 no-underline dark:text-zinc-50"
-        >
-          Virtual Data Room
-        </Link>
-        {user ? (
-          <div className="flex min-w-0 items-center gap-3">
-            <DriveImportNotifications
-              imports={drive.imports}
-              error={drive.error}
-              openSignal={importNotice}
-            />
-            <ProfileMenu
-              user={user}
-              onSignOut={() => {
-                void signOut();
-              }}
-            />
-          </div>
-        ) : (
-          <div className="h-9 w-36" aria-hidden="true" />
-        )}
-      </header>
+      <DataroomHeader
+        user={user}
+        drive={drive}
+        importNotice={importNotice}
+        onSignOut={() => {
+          void signOut();
+        }}
+      />
       {error ? (
-        <p className="px-6 py-3 text-sm text-red-600 dark:text-red-400">{error}</p>
+        <p className="px-4 py-3 text-sm text-red-600 sm:px-6 dark:text-red-400">{error}</p>
       ) : null}
       {loading ? <span className="sr-only">Loading account</span> : null}
       {user ? (
