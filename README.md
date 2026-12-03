@@ -54,7 +54,7 @@ flowchart LR
 
 ### Out of scope (MVP)
 
-- **Object storage:** Files live on disk next to the API as noted in the requirement document.
+- **Object storage:** Files live on the same disk memory as the API as noted in the requirement document.
 - **Workers as separate machines:** The worker stays on the same process host as the API because both need that shared disk. Splitting workers out would require a central object storage.
 - **Rate limits:** No per-user or per-IP throttling on uploads, Drive imports, or API calls to limit scope and size of the repo for reviewability.
 - **Observability metrics:** No latency or traffic metrics (request duration, queue depth, import throughput). Logs and job status in Postgres are the only signals.
@@ -63,7 +63,7 @@ flowchart LR
 
 ## Security
 
-- **HttpOnly session cookie:** The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` in production (`SESSION_COOKIE_SECURE` / HTTPS origin). JavaScript cannot read it, and cross-site POSTs do not send it under Lax.
+- **HttpOnly session cookie:** The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` in production with `SESSION_COOKIE_SECURE` and HTTPS origin. JavaScript cannot read it, and cross-site POSTs do not send it under Lax.
 
 - **CORS allowlist:** `flask-cors` allows only configured origins (`APP_ORIGIN`, Fly hostname, local dev URLs, and `OAUTH_ALLOWED_ORIGINS`) with credentials. Arbitrary sites cannot call credentialed APIs against this origin.
 
@@ -71,7 +71,7 @@ flowchart LR
 
 - **Path traversal defenses:** Upload storage keys must match a fixed hex pattern and are resolved under the user's upload directory (`relative_to` / parent checks). Static frontend assets use `werkzeug.security.safe_join` so `..` segments cannot escape `FRONTEND_DIR`.
 
-- **Least-privilege Google scope:** Drive access uses `drive.readonly` only — enough to download picked files and list picked folders, not to modify or delete anything in Google Drive.
+- **Least-privilege Google scope:** Drive access uses `drive.readonly` only, which is enough to download picked files and list picked folders, not to modify or delete anything in Google Drive.
 
 - **Upload size cap:** Flask `MAX_CONTENT_LENGTH` is 50 MiB so oversized bodies are rejected before handlers buffer them.
 
