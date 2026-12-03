@@ -1,13 +1,15 @@
 # harvey-integrations-takehome
 
-## Tech stack
+Solution for [Integrations Takehome](https://docs.google.com/document/d/11IDx_JiIBN3HiM18q4dZpcuMgVWkLaMbcOJqCkUiw6U/edit?tab=t.0#heading=h.k9orgjy684ub)
+
+## Tech stack overview
 
 | Path | Stack | URL |
 | --- | --- | --- |
 | `frontend` | Next.js (App Router) | http://localhost:3000 |
-| `backend` | Flask with asyncio views | http://127.0.0.1:8000 |
-| `postgres` | PostgreSQL 16 (Compose) | localhost:5433 |
-| `redis` | Redis 7 (Compose) | localhost:6380 |
+| `backend` | Flask | http://127.0.0.1:8000 |
+| `postgres` | PostgreSQL | localhost:5433 |
+| `redis` | Redis 7 | localhost:6380 |
 
 ## Architecture
 
@@ -38,20 +40,26 @@ flowchart LR
 
 ## Design Choices
 
-**Redis + background worker.** Drive downloads can outlive a typical HTTP timeout. Doing that work in the request would also lock the UI: a reload or navigation cancels the in-flight request and aborts the download. The API enqueues the job on Redis and returns immediately; an RQ worker pulls it, talks to Google, and writes files. That keeps imports running if the user leaves the page, and it is how the path scales — more workers, not longer request handlers.
+1. Background worker for drive imports: Imports can outlive a HTTP timeout depending on the imported documents. Hence doing so inflight request would lock the UI and a variety of failure modes such as a reload or navigation cancels the in-flight request and aborts the download. The API enqueues the job on Redis and returns immediately. Then a RQ worker pulls it, make the appropriate API calls to google, and import the selected files. That keeps imports running if the user leaves the page, and it is how the path scales with more workers, not longer request handlers.
 
-**PostgreSQL over MongoDB.** Folders and files are a tree owned by a user (`documents.parent_id`, `documents.created_by`). That is relational data: unique live sibling names, subtree soft-delete, foreign keys. Postgres enforces those with ACID transactions and little extra machinery; Mongo would push the same integrity into application code. Transactions also leave a low-overhead path to file versioning later (a version row plus a pointer on the document) without changing the storage model.
+2. Frontend polling for drive import status: The worker already writes status to Postgres, so the UI only needs to notice when a job finishes. For the MVP that is a short interval poll of `/api/drive/imports`: imports are infrequent, a few seconds of lag is treated as acceptable and a reload already loads the latest rows. A persistent SSE or WebSocket connection would be add additional scope to the MVP and given the single use case for status updates, interval polling is deemed optimal.
 
-**`oauth_connections`, refresh token only, encrypted.** A Google user is not the same thing as a Drive grant. Login can succeed without Drive, and a grant can be revoked or rotated without touching the session. `oauth_connections` stores that grant as its own row (user, provider, scopes, token). Only the refresh token is persisted: access tokens expire in minutes, and the worker mints a short-lived one when it talks to Drive. Storing the access token would add a secret that goes stale immediately. The refresh token is encrypted at rest so a database copy is not enough without `TOKEN_ENCRYPTION_KEY` / `SECRET_KEY`.
+3. PostgreSQL selection: Folders and files are a tree owned by a user (`documents.parent_id`, `documents.created_by`), and given the relational data with unique live sibling names and foreign keys postgres was picked. Additionally it enforces ACID transactions with little overhead. Compared to a NoSQL such as Mongo, it would push the same integrity into application code. Postgres transactions also allows for file versioning later without changing the storage model. Note that file version is out of scope for the MVP.
+
+4. Oauth token storage: Stored on postgres table `oauth_connections` stores the refresh token only, encrypted. Login can succeed without Drive, and a grant can be revoked or rotated without touching the session. Hence `oauth_connections` stores that grant as its own row (user, provider, scopes, token). The access tokens expire in minutes and the worker mints a short-lived one when it talks to Drive. Storing the access token would add a secret that goes stale immediately and increase security risk. The refresh token on the other hand is encrypted at rest so a database copy is not enough without the secret key.
+
+5. File authorization is owner-only, not a dedicated engine: Users can only list, preview, download, or delete documents they uploaded (or imported). There is no sharing and no roles, so a policy engine would be unused scope. The session identifies the user and every document query then filters on `documents.created_by`. A document id that belongs to someone else is treated as missing (404). Bytes on disk follow the same split: `UPLOAD_DIR / {user_id} / {storage_key}`, resolved from that owned row rather than a client-supplied path.
+
+6. User sessions persist via a signed cookie: After Google OAuth, Flask stores the signed-in user on `session["user"]` and marks the session permanent. That payload lives in a client cookie signed with `SECRET_KEY` and not in Redis or Postgres, so there is no server-side session store to run or expire. The cookie is HttpOnly and SameSite=Lax, Secure in production, and lasts seven days. Logout clears the cookie. Drive refresh tokens stay in `oauth_connections` while the session cookie only identifies who is signed in.
 
 ### Out of scope (MVP)
 
-Purposefully omitted so the MVP could ship with a shared local disk:
-
-- **S3 / object storage.** Files live on disk next to the API. Persistent object storage (S3 or equivalent) would be the next step for durability and multi-machine deploys.
-- **Workers as separate machines.** The worker stays on the same process host as the API because both need that shared disk. Splitting workers out waits on object storage.
-- **Rate limits.** No per-user or per-IP throttling on uploads, Drive imports, or API calls.
-- **Observability metrics.** No latency or traffic metrics (request duration, queue depth, import throughput). Logs and job status in Postgres are the only signals.
+- Object storage: Files live on disk next to the API as noted in the requirement document.
+- Workers as separate machines: The worker stays on the same process host as the API because both need that shared disk. Splitting workers out would require a central object storage.
+- Rate limits: No per-user or per-IP throttling on uploads, Drive imports, or API calls to limit scope and size of the repo for reviewability.
+- Observability metrics: No latency or traffic metrics (request duration, queue depth, import throughput). Logs and job status in Postgres are the only signals.
+- File versioning: Each document is a single current file. Prior versions, restore, and a version history are not stored.
+- URL path state: Folder location lives in client state, not the URL. Navigating into a nested folder and refreshing returns the user to the root.
 
 ## Hosting
 
@@ -66,4 +74,6 @@ To run the app locally, I recommend using docker compose via:
 docker compose up --build
 ```
 
-Then open http://localhost:8000. See [LOCAL_DEVELOPMENT.md](./LOCAL_DEVELOPMENT.md) for Docker Compose, backend, migrations, Next.js, and related setup.
+Then open http://localhost:8000.
+
+See [LOCAL_DEVELOPMENT.md](./LOCAL_DEVELOPMENT.md) for more detail regarding docker compose, backend, migrations, Next.js, and related local setup.
