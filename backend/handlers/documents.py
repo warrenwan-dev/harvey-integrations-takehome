@@ -75,6 +75,7 @@ def _clean_name(raw_name) -> Optional[str]:
 DEFAULT_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
 MAX_PAGE_OFFSET = 100_000
+MAX_SEARCH_LENGTH = 80
 
 
 def _parse_page_arg(value, *, name: str, default: int, minimum: int, maximum: int):
@@ -90,6 +91,20 @@ def _parse_page_arg(value, *, name: str, default: int, minimum: int, maximum: in
             400,
         )
     return parsed, None
+
+
+def _parse_search(value):
+    if value is None or value == "":
+        return "", None
+    if not isinstance(value, str):
+        return None, (jsonify(error="q must be text."), 400)
+    query = value.strip()
+    if len(query) > MAX_SEARCH_LENGTH:
+        return None, (
+            jsonify(error=f"q must be at most {MAX_SEARCH_LENGTH} characters."),
+            400,
+        )
+    return query, None
 
 
 def list_documents():
@@ -117,6 +132,9 @@ def list_documents():
     )
     if error:
         return error
+    name_query, error = _parse_search(request.args.get("q"))
+    if error:
+        return error
     parent, error = _live_directory(user_id, parent_id)
     if error:
         return error
@@ -126,6 +144,7 @@ def list_documents():
         parent_id=parent_id,
         limit=limit + 1,
         offset=offset,
+        name_query=name_query,
     )
     has_more = len(rows) > limit
     children = rows[:limit]

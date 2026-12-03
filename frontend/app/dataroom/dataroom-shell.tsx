@@ -29,6 +29,8 @@ import {
 import { DownloadPromptDialog, FilePreviewDialog } from "./file-preview";
 import { fileIconKind, previewKind } from "./file-types";
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 type Crumb = {
   id: number | null;
   name: string;
@@ -685,9 +687,22 @@ function DocumentBrowser({
   const [error, setError] = useState<string | null>(null);
   const [folderOpen, setFolderOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [previewItem, setPreviewItem] = useState<DocumentRecord | null>(null);
   const [downloadPrompt, setDownloadPrompt] = useState<DocumentRecord | null>(null);
   const parentId = crumbs[crumbs.length - 1]?.id ?? null;
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    const handle = window.setTimeout(
+      () => {
+        setDebouncedQuery(trimmed);
+      },
+      trimmed ? SEARCH_DEBOUNCE_MS : 0,
+    );
+    return () => window.clearTimeout(handle);
+  }, [query]);
 
   useEffect(() => {
     const epoch = ++listEpoch.current;
@@ -696,7 +711,10 @@ function DocumentBrowser({
     setLoadingMore(false);
     setHasMore(false);
     setError(null);
-    listDocuments(parentId, { signal: controller.signal })
+    listDocuments(parentId, {
+      search: debouncedQuery,
+      signal: controller.signal,
+    })
       .then((payload) => {
         if (listEpoch.current !== epoch) {
           return;
@@ -724,7 +742,7 @@ function DocumentBrowser({
       });
 
     return () => controller.abort();
-  }, [parentId]);
+  }, [debouncedQuery, parentId]);
 
   const refresh = useCallback(async () => {
     const epoch = ++listEpoch.current;
@@ -736,6 +754,7 @@ function DocumentBrowser({
       const payload = await listDocuments(parentId, {
         offset,
         limit: DOCUMENT_PAGE_SIZE,
+        search: debouncedQuery,
       });
       if (listEpoch.current !== epoch) {
         return;
@@ -749,7 +768,7 @@ function DocumentBrowser({
     }
     setDocuments(collected);
     setHasMore(more);
-  }, [documents.length, parentId]);
+  }, [debouncedQuery, documents.length, parentId]);
 
   useEffect(() => {
     onParentIdChange(parentId);
@@ -819,7 +838,10 @@ function DocumentBrowser({
     setLoadingMore(true);
     setError(null);
     try {
-      const payload = await listDocuments(parentId, { offset });
+      const payload = await listDocuments(parentId, {
+        offset,
+        search: debouncedQuery,
+      });
       if (listEpoch.current !== epoch) {
         return;
       }
@@ -847,6 +869,8 @@ function DocumentBrowser({
     if (item.kind !== "directory") {
       return;
     }
+    setQuery("");
+    setDebouncedQuery("");
     setCrumbs((current) => [...current, { id: item.id, name: item.name }]);
   }
 
@@ -936,33 +960,66 @@ function DocumentBrowser({
         </div>
       </div>
 
-      <nav aria-label="Folder path" className="mt-6 flex flex-wrap items-center gap-1 text-sm">
-        {crumbs.map((crumb, index) => {
-          const isLast = index === crumbs.length - 1;
-          return (
-            <span key={`${crumb.id ?? "root"}-${index}`} className="flex items-center gap-1">
-              {index > 0 ? (
-                <span aria-hidden="true" className="text-zinc-400">
-                  /
-                </span>
-              ) : null}
-              {isLast ? (
-                <span className="font-medium text-zinc-950 dark:text-zinc-50">
-                  {crumb.name}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setCrumbs(crumbs.slice(0, index + 1))}
-                  className="text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
-                >
-                  {crumb.name}
-                </button>
-              )}
-            </span>
-          );
-        })}
-      </nav>
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <nav
+          aria-label="Folder path"
+          className="flex min-w-0 flex-wrap items-center gap-1 text-sm"
+        >
+          {crumbs.map((crumb, index) => {
+            const isLast = index === crumbs.length - 1;
+            return (
+              <span key={`${crumb.id ?? "root"}-${index}`} className="flex items-center gap-1">
+                {index > 0 ? (
+                  <span aria-hidden="true" className="text-zinc-400">
+                    /
+                  </span>
+                ) : null}
+                {isLast ? (
+                  <span className="font-medium text-zinc-950 dark:text-zinc-50">
+                    {crumb.name}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                    setQuery("");
+                    setDebouncedQuery("");
+                    setCrumbs(crumbs.slice(0, index + 1));
+                  }}
+                    className="text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+                  >
+                    {crumb.name}
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </nav>
+        <label className="relative ml-auto block w-56 shrink-0">
+          <span className="sr-only">Search files in this folder</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          >
+            <circle cx="11" cy="11" r="6" />
+            <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search files"
+            autoComplete="off"
+            spellCheck={false}
+            aria-controls="folder-file-list"
+            className="file-search h-9 w-full rounded-full border border-solid border-black/[.08] bg-white pr-8 pl-9 text-sm text-zinc-950 outline-none placeholder:text-zinc-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 dark:border-white/[.145] dark:bg-zinc-900 dark:text-zinc-50 dark:placeholder:text-zinc-500"
+          />
+        </label>
+      </div>
 
       {driveConnected && !pickerConfigured ? (
         <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
@@ -976,14 +1033,28 @@ function DocumentBrowser({
         </p>
       ) : null}
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div
+        id="folder-file-list"
+        className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+      >
+        <p className="sr-only" aria-live="polite">
+          {loading || !debouncedQuery
+            ? ""
+            : documents.length === 0
+              ? "No matches"
+              : hasMore
+                ? "Matching files"
+                : `${documents.length} ${documents.length === 1 ? "match" : "matches"}`}
+        </p>
         {loading ? (
           <p className="px-4 py-8 text-sm text-zinc-500 dark:text-zinc-400">
             Loading documents…
           </p>
         ) : documents.length === 0 ? (
           <p className="px-4 py-8 text-sm text-zinc-500 dark:text-zinc-400">
-            This folder is empty.
+            {debouncedQuery
+              ? `No files match “${debouncedQuery}”.`
+              : "This folder is empty."}
           </p>
         ) : (
           <ul>
