@@ -21,6 +21,7 @@ import {
 import {
   createDirectory,
   deleteDocument,
+  DOCUMENT_PAGE_SIZE,
   downloadDocument,
   listDocuments,
   uploadDocument,
@@ -741,8 +742,11 @@ function DocumentBrowser({
     { id: null, name: "All files" },
   ]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const listEpoch = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [folderOpen, setFolderOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -755,24 +759,35 @@ function DocumentBrowser({
   );
 
   useEffect(() => {
+    const epoch = ++listEpoch.current;
     const controller = new AbortController();
     setLoading(true);
+    setLoadingMore(false);
+    setHasMore(false);
     setError(null);
-    listDocuments(parentId, controller.signal)
+    listDocuments(parentId, { signal: controller.signal })
       .then((payload) => {
+        if (listEpoch.current !== epoch) {
+          return;
+        }
         setDocuments(payload.documents);
+        setHasMore(payload.has_more);
       })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === "AbortError") {
           return;
         }
+        if (listEpoch.current !== epoch) {
+          return;
+        }
         setDocuments([]);
+        setHasMore(false);
         setError(
           caught instanceof Error ? caught.message : "Could not load documents.",
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
+        if (listEpoch.current === epoch && !controller.signal.aborted) {
           setLoading(false);
         }
       });
@@ -781,9 +796,29 @@ function DocumentBrowser({
   }, [parentId]);
 
   const refresh = useCallback(async () => {
-    const payload = await listDocuments(parentId);
-    setDocuments(payload.documents);
-  }, [parentId]);
+    const epoch = ++listEpoch.current;
+    const target = Math.max(documents.length, DOCUMENT_PAGE_SIZE);
+    const collected: DocumentRecord[] = [];
+    let offset = 0;
+    let more = true;
+    while (collected.length < target && more) {
+      const payload = await listDocuments(parentId, {
+        offset,
+        limit: DOCUMENT_PAGE_SIZE,
+      });
+      if (listEpoch.current !== epoch) {
+        return;
+      }
+      collected.push(...payload.documents);
+      offset += payload.documents.length;
+      more = payload.has_more && payload.documents.length > 0;
+    }
+    if (listEpoch.current !== epoch) {
+      return;
+    }
+    setDocuments(collected);
+    setHasMore(more);
+  }, [documents.length, parentId]);
 
   useEffect(() => {
     onParentIdChange(parentId);
@@ -844,6 +879,36 @@ function DocumentBrowser({
       return failed;
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onViewMore() {
+    const epoch = listEpoch.current;
+    const offset = documents.length;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const payload = await listDocuments(parentId, { offset });
+      if (listEpoch.current !== epoch) {
+        return;
+      }
+      setDocuments((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        const added = payload.documents.filter((item) => !seen.has(item.id));
+        return added.length === 0 ? current : [...current, ...added];
+      });
+      setHasMore(payload.has_more);
+    } catch (caught: unknown) {
+      if (listEpoch.current !== epoch) {
+        return;
+      }
+      setError(
+        caught instanceof Error ? caught.message : "Could not load documents.",
+      );
+    } finally {
+      if (listEpoch.current === epoch) {
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -1030,14 +1095,14 @@ function DocumentBrowser({
             {visibleDocuments.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 dark:border-zinc-800"
+                className="flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
               >
                 {item.kind === "directory" ? (
                   <button
                     type="button"
                     onClick={() => onOpenDirectory(item)}
                     disabled={busy}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <DocumentTypeIcon item={item} />
                     <span className="min-w-0">
@@ -1051,7 +1116,12 @@ function DocumentBrowser({
                     </span>
                   </button>
                 ) : (
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void onDownload(item)}
+                    disabled={busy}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                  >
                     <DocumentTypeIcon item={item} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -1062,7 +1132,7 @@ function DocumentBrowser({
                         {item.updated_at ? ` · ${formatWhen(item.updated_at)}` : ""}
                       </span>
                     </span>
-                  </div>
+                  </button>
                 )}
                 {item.kind === "file" ? (
                   <button
@@ -1088,6 +1158,18 @@ function DocumentBrowser({
             ))}
           </ul>
         )}
+        {!loading && hasMore ? (
+          <div className="flex justify-center border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => void onViewMore()}
+              disabled={busy || loadingMore}
+              className="inline-flex h-9 items-center rounded-full px-3 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              {loadingMore ? "Loading…" : "View more"}
+            </button>
+          </div>
+        ) : null}
       </div>
       <CreateFolderDialog
         open={folderOpen}

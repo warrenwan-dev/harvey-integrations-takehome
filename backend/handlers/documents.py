@@ -72,6 +72,26 @@ def _clean_name(raw_name) -> Optional[str]:
         return None
 
 
+DEFAULT_PAGE_SIZE = 10
+MAX_PAGE_SIZE = 100
+MAX_PAGE_OFFSET = 100_000
+
+
+def _parse_page_arg(value, *, name: str, default: int, minimum: int, maximum: int):
+    if value is None or value == "":
+        parsed = default
+    elif isinstance(value, str) and value.isdigit():
+        parsed = int(value)
+    else:
+        return None, (jsonify(error=f"{name} must be an integer."), 400)
+    if parsed < minimum or parsed > maximum:
+        return None, (
+            jsonify(error=f"{name} must be between {minimum} and {maximum}."),
+            400,
+        )
+    return parsed, None
+
+
 def list_documents():
     user_id, error = _require_user()
     if error:
@@ -79,13 +99,40 @@ def list_documents():
     parent_id, error = _parse_parent_id(request.args.get("parent_id"))
     if error:
         return error
+    limit, error = _parse_page_arg(
+        request.args.get("limit"),
+        name="limit",
+        default=DEFAULT_PAGE_SIZE,
+        minimum=1,
+        maximum=MAX_PAGE_SIZE,
+    )
+    if error:
+        return error
+    offset, error = _parse_page_arg(
+        request.args.get("offset"),
+        name="offset",
+        default=0,
+        minimum=0,
+        maximum=MAX_PAGE_OFFSET,
+    )
+    if error:
+        return error
     parent, error = _live_directory(user_id, parent_id)
     if error:
         return error
-    children = Document.list_children(created_by=user_id, parent_id=parent_id)
+    # One extra row tells the client whether another page exists.
+    rows = Document.list_children(
+        created_by=user_id,
+        parent_id=parent_id,
+        limit=limit + 1,
+        offset=offset,
+    )
+    has_more = len(rows) > limit
+    children = rows[:limit]
     return jsonify(
         parent=parent.to_public_dict() if parent is not None else None,
         documents=[child.to_public_dict() for child in children],
+        has_more=has_more,
     )
 
 
