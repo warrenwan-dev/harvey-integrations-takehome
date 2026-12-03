@@ -130,6 +130,8 @@ class Document(db.Model):
         *,
         created_by: int,
         parent_id: Optional[int],
+        limit: int,
+        offset: int,
     ) -> list[Document]:
         parent_clause = (
             cls.parent_id.is_(None)
@@ -145,7 +147,9 @@ class Document(db.Model):
                     cls.deleted_at.is_(None),
                     parent_clause,
                 )
-                .order_by(directory_first, cls.name)
+                .order_by(directory_first, cls.name, cls.id)
+                .limit(limit)
+                .offset(offset)
             )
         )
 

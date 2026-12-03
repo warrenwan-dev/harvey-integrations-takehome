@@ -99,6 +99,12 @@ class DriveImport(db.Model):
         )
 
     @classmethod
+    def list_queued(cls) -> list[DriveImport]:
+        return list(
+            db.session.scalars(select(cls).where(cls.status == STATUS_QUEUED).order_by(cls.id))
+        )
+
+    @classmethod
     def claim(cls, import_id: int) -> bool:
         """Move queued -> importing. False when another worker already took it."""
         result = db.session.execute(
