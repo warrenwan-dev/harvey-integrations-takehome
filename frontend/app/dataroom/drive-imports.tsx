@@ -171,7 +171,7 @@ export function DriveImportButton({
     return `/api/auth/google?${params.toString()}`;
   }, []);
   const className =
-    "inline-flex h-9 items-center justify-center rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.145] dark:hover:bg-[#1a1a1a]";
+    "inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-solid border-black/[.08] px-3 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.145] dark:hover:bg-[#1a1a1a]";
 
   if (!driveConnected) {
     return (
@@ -298,7 +298,7 @@ export function DriveImportNotifications({
         aria-expanded={open}
         aria-label={buttonLabel}
         onClick={() => setOpen(true)}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-solid border-black/[.08] text-zinc-700 transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:text-zinc-200 dark:hover:bg-[#1a1a1a]"
+        className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-solid border-black/[.08] text-zinc-700 transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:text-zinc-200 dark:hover:bg-[#1a1a1a]"
       >
         <ImportIcon />
         {badge > 0 ? (
