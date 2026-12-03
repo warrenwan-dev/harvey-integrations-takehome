@@ -99,14 +99,22 @@ export async function uploadDocument(
   }
 }
 
-export async function downloadDocument(item: DocumentRecord): Promise<void> {
+export async function fetchDocumentContent(
+  item: DocumentRecord,
+  signal?: AbortSignal,
+): Promise<Blob> {
   const response = await fetch(`/api/documents/${item.id}/content`, {
     credentials: "include",
+    signal,
   });
   if (!response.ok) {
     throw await errorFromResponse(response);
   }
-  const blob = await response.blob();
+  return response.blob();
+}
+
+export async function downloadDocument(item: DocumentRecord): Promise<void> {
+  const blob = await fetchDocumentContent(item);
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
   link.href = url;
