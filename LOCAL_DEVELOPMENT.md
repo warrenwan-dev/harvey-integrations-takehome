@@ -7,7 +7,7 @@
 | `postgres` | PostgreSQL 16 (Compose) | localhost:5433 |
 | `redis` | Redis 7 (Compose) | localhost:6380 |
 
-In local development, the Next.js server proxies `/api` to Flask. In Docker, Flask serves the built frontend and the API on one origin. Schema changes go through Alembic.
+In local development, the Next.js server proxies `/api` to Flask. In Docker, Flask serves the built frontend and the API on one origin at http://localhost:8000 (`:3000` is left free for host `next dev`). Schema changes go through Alembic.
 
 ## Docker
 
@@ -17,7 +17,7 @@ Build and start the app, the RQ worker, PostgreSQL, and Redis:
 docker compose up --build
 ```
 
-Open http://127.0.0.1:8000. The app container waits for Postgres to be healthy, then runs `alembic upgrade head` before starting Flask. Stop it with `docker compose down`. Add `-v` to also delete the database volume.
+Open http://localhost:8000. The app container waits for Postgres to be healthy, then runs `alembic upgrade head` before starting Flask. Stop it with `docker compose down`. Add `-v` to also delete the database volume.
 
 To run only PostgreSQL and Redis (for local Flask, Alembic, and the RQ worker on the host):
 
