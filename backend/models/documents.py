@@ -227,8 +227,12 @@ class Document(db.Model):
         return document
 
     @classmethod
-    def soft_delete(cls, *, document_id: int, created_by: int) -> bool:
-        now = _utcnow()
+    def delete(cls, *, document_id: int, created_by: int) -> Optional[list[str]]:
+        """Hard-delete a document and its descendants.
+
+        Returns storage keys for deleted files so callers can remove bytes
+        from disk, or None if the document was missing / already gone.
+        """
         result = db.session.execute(
             text(
                 """
@@ -246,21 +250,20 @@ class Document(db.Model):
                       AND child.deleted_at IS NULL
                       AND NOT child.id = ANY(tree.path)
                 )
-                UPDATE documents
-                SET deleted_at = :now, updated_at = :now
+                DELETE FROM documents
                 WHERE id IN (SELECT id FROM tree)
-                RETURNING id
+                RETURNING storage_key
                 """
             ),
             {
                 "document_id": document_id,
                 "created_by": created_by,
-                "now": now,
             },
         )
-        deleted_ids = result.scalars().all()
-        if not deleted_ids:
+        # Directories return NULL storage_key; an empty list means not found.
+        returned = result.scalars().all()
+        if not returned:
             db.session.rollback()
-            return False
+            return None
         db.session.commit()
-        return True
+        return [key for key in returned if key]

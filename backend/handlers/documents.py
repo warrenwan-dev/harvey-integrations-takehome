@@ -1,4 +1,4 @@
-"""Document folders, uploads, downloads, and soft delete."""
+"""Document folders, uploads, downloads, and delete."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from db import database_enabled, db
 from models.documents import (
     KIND_DIRECTORY,
     KIND_FILE,
+    MAX_NAME_LENGTH,
     Document,
     DuplicateDocumentName,
     validate_document_name,
@@ -63,13 +64,23 @@ def _live_directory(created_by: int, parent_id: Optional[int]):
     return parent, None
 
 
-def _clean_name(raw_name) -> Optional[str]:
+def _parse_document_name(raw_name):
     if not isinstance(raw_name, str):
-        return None
+        return None, (jsonify(error="Enter a name without slashes."), 400)
+    cleaned = raw_name.strip()
+    if not cleaned:
+        return None, (jsonify(error="Enter a name without slashes."), 400)
+    if len(cleaned) > MAX_NAME_LENGTH:
+        return None, (
+            jsonify(
+                error=f"Name must be at most {MAX_NAME_LENGTH} characters."
+            ),
+            400,
+        )
     try:
-        return validate_document_name(raw_name)
+        return validate_document_name(cleaned), None
     except ValueError:
-        return None
+        return None, (jsonify(error="Enter a name without slashes."), 400)
 
 
 DEFAULT_PAGE_SIZE = 10
@@ -162,9 +173,9 @@ def create_directory():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify(error="Expected a JSON object."), 400
-    name = _clean_name(payload.get("name"))
-    if name is None:
-        return jsonify(error="Enter a name without slashes."), 400
+    name, error = _parse_document_name(payload.get("name"))
+    if error:
+        return error
     parent_id, error = _parse_parent_id(payload.get("parent_id"))
     if error:
         return error
@@ -189,9 +200,9 @@ def upload_document():
     upload = request.files.get("file")
     if not isinstance(upload, FileStorage) or not upload.filename:
         return jsonify(error="Choose a file to upload."), 400
-    name = _clean_name(upload.filename)
-    if name is None:
-        return jsonify(error="Enter a name without slashes."), 400
+    name, error = _parse_document_name(upload.filename)
+    if error:
+        return error
     parent_id, error = _parse_parent_id(request.form.get("parent_id"))
     if error:
         return error
@@ -257,8 +268,11 @@ def delete_document(document_id: int):
     user_id, error = _require_user()
     if error:
         return error
-    if not Document.soft_delete(document_id=document_id, created_by=user_id):
+    storage_keys = Document.delete(document_id=document_id, created_by=user_id)
+    if storage_keys is None:
         return jsonify(error="Document not found."), 404
+    for storage_key in storage_keys:
+        _discard_upload(user_id, storage_key)
     return jsonify(ok=True)
 
 

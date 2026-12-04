@@ -14,6 +14,7 @@ export type DocumentRecord = {
 };
 
 export const DOCUMENT_PAGE_SIZE = 10;
+export const MAX_DOCUMENT_NAME_LENGTH = 255;
 
 export type DocumentList = {
   parent: DocumentRecord | null;

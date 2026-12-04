@@ -25,6 +25,7 @@ import {
   DOCUMENT_PAGE_SIZE,
   downloadDocument,
   listDocuments,
+  MAX_DOCUMENT_NAME_LENGTH,
   uploadDocument,
   type DocumentRecord,
 } from "./documents";
@@ -231,6 +232,12 @@ function CreateFolderDialog({
       setError("Enter a folder name.");
       return;
     }
+    if (trimmed.length > MAX_DOCUMENT_NAME_LENGTH) {
+      setError(
+        `Folder name must be at most ${MAX_DOCUMENT_NAME_LENGTH} characters.`,
+      );
+      return;
+    }
     setError(null);
     try {
       await onCreate(trimmed);
@@ -277,6 +284,7 @@ function CreateFolderDialog({
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="New folder"
+          maxLength={MAX_DOCUMENT_NAME_LENGTH}
           disabled={busy}
           className="mt-2 h-10 w-full rounded-lg border border-black/[.08] bg-white px-3 text-sm text-zinc-950 outline-none placeholder:text-zinc-400 focus:border-zinc-400 dark:border-white/[.145] dark:bg-zinc-950 dark:text-zinc-50"
         />

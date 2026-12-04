@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 from flask import abort, jsonify, send_from_directory
@@ -25,7 +24,6 @@ async def index():
     index_html = _frontend_file("index.html")
     if index_html is not None:
         return send_from_directory(index_html.parent, index_html.name)
-    await asyncio.sleep(0)
     return jsonify(service="flask-asyncio", endpoints=["/api/health", "/api/auth/me"])
 
 

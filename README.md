@@ -69,9 +69,9 @@ flowchart LR
 
 - **Owner-only authorization:** Document list, preview, download, and delete all filter on `documents.created_by` for the session user. Another user's document id is treated as missing (404). On-disk paths are always `UPLOAD_DIR / {user_id} / {storage_key}` resolved from that owned row, never a client-supplied path.
 
-- **Path traversal defenses:** Upload storage keys must match a fixed hex pattern and are resolved under the user's upload directory (`relative_to` / parent checks). Static frontend assets use `werkzeug.security.safe_join` so `..` segments cannot escape `FRONTEND_DIR`.
+- **Path traversal defenses:** Upload storage keys must match a fixed hex pattern and are resolved under the user's upload directory (`relative_to` / parent checks). Static frontend assets use `werkzeug.security.safe_join` from Flask so `..` segments cannot escape `FRONTEND_DIR`.
 
-- **Least-privilege Google scope:** Drive access uses `drive.readonly` only, which is enough to download picked files and list picked folders, not to modify or delete anything in Google Drive.
+- **Google Drive scope (`drive.readonly`):** The app requests read-only access to the user's entire Drive. A narrower `drive.file` scope would cover individually picked files, but we would not be able to support folder imports. Picking a folder does not grant access to files already inside it, so the worker could not list or download those children. `drive.readonly` is used so folder imports work. It is write-safe as the app cannot create, modify, or delete anything in Drive.
 
 - **Upload size cap:** Flask `MAX_CONTENT_LENGTH` is 50 MiB so oversized bodies are rejected before handlers buffer them.
 
