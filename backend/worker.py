@@ -24,12 +24,38 @@ _JOB_PATH = "jobs.drive_imports.import_drive_item"
 _JOB_TIMEOUT_SECONDS = 30 * 60
 
 
+def _dispose_inherited_db_connections() -> None:
+    """Drop SQLAlchemy pool state inherited across fork().
+
+    RQ's Worker forks a child per job. The child would otherwise reuse the
+    parent's DB sockets; psycopg3 then hits DuplicatePreparedStatement on
+    later jobs in a multi-folder import batch.
+    """
+    # Import app so Flask-SQLAlchemy has bound an engine in this process.
+    from app import app
+    from db import database_enabled, db
+
+    if not database_enabled():
+        return
+    with app.app_context():
+        # close=False: do not close FDs the parent process still owns.
+        db.engine.dispose(close=False)
+
+
+class ForkSafeWorker(Worker):
+    """Worker that resets the DB engine after each fork."""
+
+    def perform_job(self, job, queue):
+        _dispose_inherited_db_connections()
+        return super().perform_job(job, queue)
+
+
 def _worker_class():
     # macOS framework Python aborts RQ's forked work-horse
     # (objc NSNumber initialize / fork safety). Run jobs in-process locally.
     if sys.platform == "darwin":
         return SimpleWorker
-    return Worker
+    return ForkSafeWorker
 
 
 def _requeue_stuck_imports(queue: Queue) -> None:

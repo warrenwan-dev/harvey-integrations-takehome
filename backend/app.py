@@ -45,6 +45,11 @@ def create_app() -> Flask:
     if database_enabled():
         app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URL
         app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+        # psycopg3 auto-prepares after a few executes. That breaks across RQ
+        # forks (shared sockets) and transaction-mode poolers (Fly MPG).
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+            "connect_args": {"prepare_threshold": None},
+        }
         db.init_app(app)
         import models  # noqa: F401 — register table metadata
 
