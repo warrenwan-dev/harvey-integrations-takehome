@@ -25,7 +25,7 @@ import {
   DOCUMENT_PAGE_SIZE,
   downloadDocument,
   listDocuments,
-  MAX_DOCUMENT_NAME_LENGTH,
+  MAX_FOLDER_NAME_LENGTH,
   uploadDocument,
   type DocumentRecord,
 } from "./documents";
@@ -232,9 +232,9 @@ function CreateFolderDialog({
       setError("Enter a folder name.");
       return;
     }
-    if (trimmed.length > MAX_DOCUMENT_NAME_LENGTH) {
+    if (trimmed.length > MAX_FOLDER_NAME_LENGTH) {
       setError(
-        `Folder name must be at most ${MAX_DOCUMENT_NAME_LENGTH} characters.`,
+        `Folder name must be at most ${MAX_FOLDER_NAME_LENGTH} characters.`,
       );
       return;
     }
@@ -281,13 +281,25 @@ function CreateFolderDialog({
         <input
           ref={inputRef}
           id="folder-name"
+          type="text"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) =>
+            setName(event.target.value.slice(0, MAX_FOLDER_NAME_LENGTH))
+          }
           placeholder="New folder"
-          maxLength={MAX_DOCUMENT_NAME_LENGTH}
+          maxLength={MAX_FOLDER_NAME_LENGTH}
           disabled={busy}
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby="folder-name-count"
           className="mt-2 h-10 w-full rounded-lg border border-black/[.08] bg-white px-3 text-sm text-zinc-950 outline-none placeholder:text-zinc-400 focus:border-zinc-400 dark:border-white/[.145] dark:bg-zinc-950 dark:text-zinc-50"
         />
+        <p
+          id="folder-name-count"
+          className="mt-1 text-xs text-zinc-500 dark:text-zinc-400"
+        >
+          {name.length} / {MAX_FOLDER_NAME_LENGTH}
+        </p>
         {error ? (
           <p className="mt-2 text-sm text-red-600 dark:text-red-400" role="alert">
             {error}
@@ -988,33 +1000,40 @@ function DocumentBrowser({
         </div>
       </div>
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="mt-6 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
         <nav
           aria-label="Folder path"
-          className="flex min-w-0 flex-wrap items-center gap-1 text-sm"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm"
         >
           {crumbs.map((crumb, index) => {
             const isLast = index === crumbs.length - 1;
             return (
-              <span key={`${crumb.id ?? "root"}-${index}`} className="flex items-center gap-1">
+              <span
+                key={`${crumb.id ?? "root"}-${index}`}
+                className="flex min-w-0 max-w-full items-center gap-1"
+              >
                 {index > 0 ? (
-                  <span aria-hidden="true" className="text-zinc-400">
+                  <span aria-hidden="true" className="shrink-0 text-zinc-400">
                     /
                   </span>
                 ) : null}
                 {isLast ? (
-                  <span className="font-medium text-zinc-950 dark:text-zinc-50">
+                  <span
+                    className="min-w-0 truncate font-medium text-zinc-950 dark:text-zinc-50"
+                    title={crumb.name}
+                  >
                     {crumb.name}
                   </span>
                 ) : (
                   <button
                     type="button"
+                    title={crumb.name}
                     onClick={() => {
-                    setQuery("");
-                    setDebouncedQuery("");
-                    setCrumbs(crumbs.slice(0, index + 1));
-                  }}
-                    className="text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+                      setQuery("");
+                      setDebouncedQuery("");
+                      setCrumbs(crumbs.slice(0, index + 1));
+                    }}
+                    className="min-w-0 truncate text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
                   >
                     {crumb.name}
                   </button>

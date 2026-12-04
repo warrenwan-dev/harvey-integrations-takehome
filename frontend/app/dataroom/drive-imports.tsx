@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createDriveImports,
   fetchPickerConfig,
+  DRIVE_IMPORT_LIST_LIMIT,
   listDriveImports,
   openDrivePicker,
   type DriveImportRecord,
@@ -25,7 +26,10 @@ function mergeImports(
   current: DriveImportRecord[],
 ): DriveImportRecord[] {
   const seen = new Set(created.map((item) => item.id));
-  return [...created, ...current.filter((item) => !seen.has(item.id))].slice(0, 30);
+  return [...created, ...current.filter((item) => !seen.has(item.id))].slice(
+    0,
+    DRIVE_IMPORT_LIST_LIMIT,
+  );
 }
 
 function importsFinished(

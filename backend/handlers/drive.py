@@ -12,7 +12,12 @@ from db import database_enabled, db
 from drive import DriveApiError, access_token_for_user, is_drive_file_id
 from jobs.drive_imports import safe_document_name
 from models.documents import KIND_DIRECTORY, Document
-from models.drive_imports import STATUS_FAILED, STATUS_QUEUED, DriveImport
+from models.drive_imports import (
+    RECENT_LIMIT,
+    STATUS_FAILED,
+    STATUS_QUEUED,
+    DriveImport,
+)
 from models.oauth_connections import PROVIDER_GOOGLE, OAuthConnection
 from queueing import get_queue
 
@@ -93,7 +98,7 @@ def list_imports():
     user_id, error = _require_user()
     if error:
         return error
-    rows = DriveImport.list_recent(user_id=user_id)
+    rows = DriveImport.list_recent(user_id=user_id, limit=RECENT_LIMIT)
     return _respond({"imports": [row.to_public_dict() for row in rows]})
 
 
