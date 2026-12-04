@@ -23,6 +23,8 @@ export type DriveSelection = {
   mimeType: string;
 };
 
+export const DRIVE_IMPORT_LIST_LIMIT = 10;
+
 export type PickerConfig = {
   accessToken: string;
   apiKey: string;

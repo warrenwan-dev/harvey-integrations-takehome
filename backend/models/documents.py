@@ -26,6 +26,7 @@ from fuzzy_name import rank_by_fuzzy_name
 KIND_DIRECTORY = "directory"
 KIND_FILE = "file"
 MAX_NAME_LENGTH = 255
+MAX_FOLDER_NAME_LENGTH = 80
 
 
 class DuplicateDocumentName(Exception):

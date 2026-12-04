@@ -31,6 +31,7 @@ STATUSES = (
 )
 
 _ACTIVE = (STATUS_QUEUED, STATUS_IMPORTING)
+RECENT_LIMIT = 10
 
 
 def _utcnow() -> datetime:
@@ -88,7 +89,7 @@ class DriveImport(db.Model):
         }
 
     @classmethod
-    def list_recent(cls, *, user_id: int, limit: int = 30) -> list[DriveImport]:
+    def list_recent(cls, *, user_id: int, limit: int = RECENT_LIMIT) -> list[DriveImport]:
         return list(
             db.session.scalars(
                 select(cls)

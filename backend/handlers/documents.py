@@ -12,6 +12,7 @@ from db import database_enabled, db
 from models.documents import (
     KIND_DIRECTORY,
     KIND_FILE,
+    MAX_FOLDER_NAME_LENGTH,
     MAX_NAME_LENGTH,
     Document,
     DuplicateDocumentName,
@@ -64,16 +65,16 @@ def _live_directory(created_by: int, parent_id: Optional[int]):
     return parent, None
 
 
-def _parse_document_name(raw_name):
+def _parse_document_name(raw_name, *, max_length: int = MAX_NAME_LENGTH):
     if not isinstance(raw_name, str):
         return None, (jsonify(error="Enter a name without slashes."), 400)
     cleaned = raw_name.strip()
     if not cleaned:
         return None, (jsonify(error="Enter a name without slashes."), 400)
-    if len(cleaned) > MAX_NAME_LENGTH:
+    if len(cleaned) > max_length:
         return None, (
             jsonify(
-                error=f"Name must be at most {MAX_NAME_LENGTH} characters."
+                error=f"Name must be at most {max_length} characters."
             ),
             400,
         )
@@ -173,7 +174,9 @@ def create_directory():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify(error="Expected a JSON object."), 400
-    name, error = _parse_document_name(payload.get("name"))
+    name, error = _parse_document_name(
+        payload.get("name"), max_length=MAX_FOLDER_NAME_LENGTH
+    )
     if error:
         return error
     parent_id, error = _parse_parent_id(payload.get("parent_id"))
